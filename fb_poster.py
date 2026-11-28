@@ -150,7 +150,8 @@ async def worker():
 
 
 async def main():
-    client = TelegramClient(os.path.join(BASE, "fbpost"), API_ID, API_HASH)
+    client = TelegramClient(os.path.join(BASE, "fbpost"), API_ID, API_HASH,
+                            connection_retries=-1, retry_delay=5, auto_reconnect=True)
     await client.start()
     db = con()
     ent = await client.get_entity(CHANNEL)
@@ -201,4 +202,11 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    while True:                       # لو النت قطع أو حصل خطأ: يستنى ويرجع يشتغل لوحده
+        try:
+            asyncio.run(main())
+        except KeyboardInterrupt:
+            break
+        except Exception as e:
+            log.warning("fb poster stopped (%s). restart in 30s", type(e).__name__)
+            time.sleep(30)
