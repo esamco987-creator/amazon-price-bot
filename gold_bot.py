@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""بوت أسعار الذهب والفضة والعملات - قناة @GoldDollaregypt
+المصدر: Daleelak (https://getdaleelak.com/api/v1/feed.json) - بدون مفتاح.
+
+الإعدادات في ~/env.sh (مش جوه الملف، عشان التوكن ما يتنشرش على GitHub):
+  export GOLD_BOT_TOKEN=...        (إجباري)
+  export GOLD_CHANNEL=@GoldDollaregypt
+  export GOLD_MORNING=9            ساعة ملخص الصبح
+  export GOLD_EVENING=18           ساعة ملخص المساء
+  export GOLD_ALERT_GOLD=100       تنبيه لو عيار 21 اتحرك كده جنيه
+  export GOLD_ALERT_USD=0.5        تنبيه لو الدولار اتحرك كده جنيه
+  export GOLD_PROMO=1              (0 يشيل سطر قناة العروض من الملخصات)
+
+أوامر للتجربة:
+  python gold_bot.py --test      يطبع الرسالة من غير ما يبعت
+  python gold_bot.py --assets    يطبع كل الأصول المتاحة في الفيد
+"""
+import os
+import sys
+import json
+import time
+import threading
+import traceback
+from datetime import datetime
+
+import requests
+
+TOKEN = os.environ.get("GOLD_BOT_TOKEN", "")
+CHANNEL = os.environ.get("GOLD_CHANNEL", "@GoldDollaregypt")
+MORNING = int(os.environ.get("GOLD_MORNING", "9"))
+EVENING = int(os.environ.get("GOLD_EVENING", "18"))
+ALERT_GOLD = float(os.environ.get("GOLD_ALERT_GOLD", "100"))
+ALERT_USD = float(os.environ.get("GOLD_ALERT_USD", "0.5"))
+PROMO = os.environ.get("GOLD_PROMO", "1") != "0"
+PROMO_LINK = "https://t.me/PromoCodeOnlain"
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+STATE_FILE = os.path.join(BASE, "gold_dollar_state.json")
+FEED_URL = "https://getdaleelak.com/api/v1/feed.json"
+HEADERS = {"User-Agent": "Mozilla/5.0 (GoldDollarBot/1.0)"}
+API = f"https://api.telegram.org/bot{TOKEN}"
+_lock = threading.Lock()
+_cache = {"ts": 0, "data": None}
+
+GOLD = [("GOLD24K-EGP", "عيار 24"), ("GOLD21K-EGP", "عيار 21"),
+        ("GOLD18K-EGP", "عيار 18"), ("GOLDPOUND-EGP", "الجنيه الذهب")]
+CURRENCIES = [("USD-EGP", "الدولار", "💵", ("usd", "dollar", "دولار")),
+              ("EUR-EGP", "اليورو", "💶", ("eur", "euro", "يورو")),
+              ("SAR-EGP", "الريال السعودي", "🇸🇦", ("sar", "riyal", "ريال")),
+              ("AED-EGP", "الدرهم الإماراتي", "🇦🇪", ("aed", "dirham", "درهم")),
+              ("GBP-EGP", "الجنيه الإسترليني", "💷", ("gbp", "pound", "استرليني")),
+              ("KWD-EGP", "الدينار الكويتي", "🇰🇼", ("kwd", "dinar", "دينار"))]
+DAYS = ["الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
+MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر",
+          "أكتوبر", "نوفمبر", "ديسمبر"]
+
+
+# ---------------------------------------------------------------- البيانات
+def fetch_feed():
+    """الأصول من Daleelak (بنحتفظ بالنتيجة دقيقة عشان ما نكررش الطلب)."""
+    if _cache["data"] and time.time() - _cache["ts"] < 60:
+        return _cache["data"]
+    r = requests.get(FEED_URL, headers=HEADERS, timeout=20)
+    r.raise_for_status()
+    assets = {a["id"]: a for a in r.json().get("assets", []) if a.get("id")}
+    _cache.update(ts=time.time(), data=assets)
+    return assets
+
+
+def best(asset, side):
+    d = ((asset or {}).get("directions") or {}).get(side) or {}
+    b = d.get("best") or {}
+    return b.get("value"), (b.get("sellerAr") or b.get("seller") or "")
+
+
+def get_prices():
+    assets = fetch_feed()
+    out = {}
+    for aid, label in GOLD:
+        a = assets.get(aid)
+        if a:
+            out[aid] = {"label": label, "buy": best(a, "buy")[0], "sell": best(a, "sell")[0]}
+    for aid, label, emoji, _ in CURRENCIES:
+        a = assets.get(aid)
+        if a:
+            bv, bb = best(a, "buy")
+            sv, sb = best(a, "sell")
+            out[aid] = {"label": label, "emoji": emoji, "buy": bv, "buy_by": bb, "sell": sv, "sell_by": sb}
+    for aid, a in assets.items():
+        if "SILVER" in aid.upper() and "EGP" in aid.upper():
+            out[aid] = {"label": silver_label(aid), "buy": best(a, "buy")[0], "sell": best(a, "sell")[0],
+                        "silver": True}
+    return out
+
+
+def silver_label(aid):
+    digits = "".join(c for c in aid if c.isdigit())
+    return f"فضة عيار {digits}" if digits else "الفضة"
+
+
+def fmt(n):
+    if n is None:
+        return "—"
+    try:
+        return f"{float(n):,.2f}".rstrip("0").rstrip(".")
+    except (TypeError, ValueError):
+        return str(n)
+
+
+def now_ar():
+    n = datetime.now()
+    return f"{DAYS[n.weekday()]} {n.day} {MONTHS[n.month - 1]} {n.year}"
+
+
+def gold_lines(p):
+    rows = []
+    for aid, _ in GOLD:
+        x = p.get(aid)
+        if not x or x["buy"] is None:
+            continue
+        s = f"{x['label']}: {fmt(x['buy'])} جنيه"
+        if x.get("sell") is not None and aid != "GOLD24K-EGP":
+            s += f" (شراء) / {fmt(x['sell'])} (بيع)"
+        rows.append(s)
+    return rows
+
+
+def silver_lines(p):
+    return [f"{x['label']}: {fmt(x['buy'])} جنيه" + (f" (شراء) / {fmt(x['sell'])} (بيع)" if x.get("sell") is not None else "")
+            for x in p.values() if x.get("silver") and x["buy"] is not None]
+
+
+def currency_lines(p, ids=None):
+    rows = []
+    for aid, _, _, _ in CURRENCIES:
+        if ids and aid not in ids:
+            continue
+        x = p.get(aid)
+        if not x or x["buy"] is None:
+            continue
+        rows.append(f"{x['emoji']} {x['label']}: شراء {fmt(x['buy'])} / بيع {fmt(x['sell'])} جنيه")
+    return rows
+
+
+NOTE = "⚠️ الأسعار بتتغير خلال اليوم وبتختلف من تاجر للتاني، ودي مش نصيحة استثمار. المصدر: Daleelak"
+
+
+def build_message(p, title="📅 أسعار النهاردة"):
+    parts = [f"{title} - {now_ar()}", ""]
+    g = gold_lines(p)
+    if g:
+        parts += ["🥇 الذهب (بدون مصنعية):"] + g + [""]
+    s = silver_lines(p)
+    if s:
+        parts += ["🥈 الفضة:"] + s + [""]
+    c = currency_lines(p)
+    if c:
+        parts += ["💱 العملات:"] + c + [""]
+    parts.append(NOTE)
+    if PROMO:
+        parts += ["", f"🔥 عروض وخصومات أمازون كل يوم: {PROMO_LINK}"]
+    return "\n".join(parts)
+
+
+# ---------------------------------------------------------------- تليجرام
+def send(chat_id, text):
+    r = requests.post(f"{API}/sendMessage", json={"chat_id": chat_id, "text": text,
+                                                  "disable_web_page_preview": True}, timeout=20)
+    r.raise_for_status()
+
+
+def load_state():
+    try:
+        with open(STATE_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(s):
+    with open(STATE_FILE, "w", encoding="utf-8") as f:
+        json.dump(s, f, ensure_ascii=False)
+
+
+# ---------------------------------------------------------------- النشر والتنبيهات
+def snapshot(p):
+    return {"gold21": (p.get("GOLD21K-EGP") or {}).get("buy"), "usd": (p.get("USD-EGP") or {}).get("sell")}
+
+
+def post_slot(p, slot, title):
+    with _lock:
+        st = load_state()
+        key = f"posted_{datetime.now().date().isoformat()}_{slot}"
+        if st.get(key):
+            return
+        send(CHANNEL, build_message(p, title))
+        st[key] = True
+        st["last"] = snapshot(p)
+        st["last_alert_check"] = time.time()
+        save_state(st)
+    print(f"[{datetime.now():%H:%M}] posted {slot}", flush=True)
+
+
+def check_alert(p):
+    with _lock:
+        st = load_state()
+        cur = snapshot(p)
+        last = st.get("last")
+        st["last_alert_check"] = time.time()
+        if not last:
+            st["last"] = cur
+            save_state(st)
+            return
+        try:
+            dg = float(cur["gold21"]) - float(last["gold21"])
+            du = float(cur["usd"]) - float(last["usd"])
+        except (TypeError, ValueError):
+            save_state(st)
+            return
+        if abs(dg) >= ALERT_GOLD or abs(du) >= ALERT_USD:
+            ag = "📈" if dg > 0 else "📉"
+            au = "📈" if du > 0 else "📉"
+            send(CHANNEL, "🚨 تنبيه حركة كبيرة\n\n"
+                 f"{ag} عيار 21: {fmt(cur['gold21'])} جنيه ({dg:+,.0f} عن آخر سعر)\n"
+                 f"{au} الدولار (بيع): {fmt(cur['usd'])} جنيه ({du:+.2f} عن آخر سعر)")
+            st["last"] = cur
+            print(f"[{datetime.now():%H:%M}] alert sent", flush=True)
+        save_state(st)
+
+
+def scheduler():
+    while True:
+        try:
+            h = datetime.now().hour
+            st = load_state()
+            today = datetime.now().date().isoformat()
+            due = None
+            if MORNING <= h < MORNING + 3 and not st.get(f"posted_{today}_morning"):
+                due = ("morning", "☀️ أسعار الصبح")
+            elif EVENING <= h < EVENING + 3 and not st.get(f"posted_{today}_evening"):
+                due = ("evening", "🌙 أسعار المساء")
+            if due:
+                post_slot(get_prices(), *due)
+            elif time.time() - st.get("last_alert_check", 0) >= 1800:
+                check_alert(get_prices())
+        except Exception:
+            traceback.print_exc()
+        time.sleep(60)
+
+
+# ---------------------------------------------------------------- أوامر المستخدمين
+HELP = ("أهلاً بيك في بوت أسعار الذهب والعملات 🇪🇬\n\n"
+        "/gold - الذهب\n/silver - الفضة\n/dollar - الدولار\n/rates - كل الأسعار\n"
+        "/calc 10 21 - سعر 10 جرام عيار 21 (أو 24 أو 18)\n"
+        "/calc 100 usd - تحويل 100 دولار لجنيه (usd eur sar aed gbp kwd)\n\n"
+        f"قناتنا: {CHANNEL}")
+
+
+def answer(text):
+    t = text.strip()
+    cmd = t.split()[0].split("@")[0].lower() if t else ""
+    if cmd in ("/start", "/help"):
+        return HELP
+    p = get_prices()
+    if cmd == "/gold":
+        return "🥇 الذهب دلوقتي:\n" + "\n".join(gold_lines(p) or ["مش متاح دلوقتي"])
+    if cmd == "/silver":
+        return "🥈 الفضة دلوقتي:\n" + "\n".join(silver_lines(p) or ["مش متاحة دلوقتي"])
+    if cmd in ("/dollar", "/usd"):
+        return "💵 الدولار دلوقتي:\n" + "\n".join(currency_lines(p, {"USD-EGP"}) or ["مش متاح دلوقتي"])
+    if cmd in ("/rates", "/all"):
+        return build_message(p, "📅 الأسعار دلوقتي")
+    if cmd == "/calc":
+        parts = t.split()
+        try:
+            amount = float(parts[1])
+            what = parts[2].lower()
+        except (IndexError, ValueError):
+            return "اكتب كده:\n/calc 10 21\nأو\n/calc 100 usd"
+        karat = {"24": "GOLD24K-EGP", "21": "GOLD21K-EGP", "18": "GOLD18K-EGP"}.get(what)
+        if karat and p.get(karat):
+            price = p[karat]["buy"]
+            return (f"🧮 {amount:g} جرام عيار {what} = {amount * float(price):,.0f} جنيه\n"
+                    f"(سعر الجرام {fmt(price)} جنيه، بدون مصنعية)")
+        for aid, label, _, aliases in CURRENCIES:
+            if what in aliases and p.get(aid):
+                price = p[aid]["sell"]
+                return (f"🧮 {amount:g} من ({label}) = {amount * float(price):,.0f} جنيه\n"
+                        f"(بسعر البيع {fmt(price)} جنيه)")
+        return "اكتب كده:\n/calc 10 21\nأو\n/calc 100 usd"
+    return None
+
+
+def poll_commands():
+    offset = load_state().get("update_offset", 0)
+    while True:
+        try:
+            r = requests.get(f"{API}/getUpdates", params={"offset": offset, "timeout": 25,
+                                                          "allowed_updates": json.dumps(["message"])}, timeout=40)
+            r.raise_for_status()
+            for u in r.json().get("result", []):
+                offset = max(offset, u["update_id"] + 1)
+                msg = u.get("message") or {}
+                text = (msg.get("text") or "").strip()
+                chat = (msg.get("chat") or {}).get("id")
+                if not text.startswith("/") or not chat:
+                    continue
+                try:
+                    reply = answer(text)
+                    if reply:
+                        send(chat, reply)
+                except Exception:
+                    traceback.print_exc()
+                    try:
+                        send(chat, "حصلت مشكلة مؤقتة في جلب الأسعار، جرّب كمان شوية.")
+                    except Exception:
+                        pass
+            with _lock:
+                st = load_state()
+                st["update_offset"] = offset
+                save_state(st)
+        except Exception as e:
+            print("getUpdates error:", type(e).__name__, flush=True)
+            time.sleep(5)
+
+
+def main():
+    if not TOKEN:
+        print("⚠️ ناقص GOLD_BOT_TOKEN في ~/env.sh")
+        return
+    print(f"gold bot on: channel={CHANNEL} morning={MORNING} evening={EVENING}", flush=True)
+    threading.Thread(target=scheduler, daemon=True).start()
+    poll_commands()
+
+
+if __name__ == "__main__":
+    if "--assets" in sys.argv:
+        for aid, a in fetch_feed().items():
+            print(aid, "buy=", best(a, "buy")[0], "sell=", best(a, "sell")[0])
+    elif "--test" in sys.argv:
+        print(build_message(get_prices()))
+        print("\n--- OK ---")
+    else:
+        main()
