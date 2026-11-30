@@ -26,7 +26,7 @@ from datetime import datetime
 
 import requests
 
-VERSION = "v5-slots"
+VERSION = "v6-button"
 TOKEN = os.environ.get("GOLD_BOT_TOKEN", "")
 CHANNEL = os.environ.get("GOLD_CHANNEL", "@GoldDollaregypt")
 SLOTS = sorted({int(x) for x in os.environ.get("GOLD_SLOTS", "9,13,18,22").replace(" ", "").split(",") if x.isdigit()})
@@ -183,9 +183,32 @@ def build_message(p, title="📅 أسعار النهاردة"):
 
 
 # ---------------------------------------------------------------- تليجرام
+_me = {}
+
+
+def bot_username():
+    if not _me.get("u"):
+        try:
+            r = requests.get(f"{API}/getMe", timeout=15)
+            _me["u"] = r.json()["result"]["username"]
+        except Exception:
+            _me["u"] = os.environ.get("GOLD_BOT_USERNAME", "GoldDollarEgy_bot")
+    return _me["u"]
+
+
+def channel_kb():
+    """أزرار تحت كل بوست في القناة: البوت + قناة العروض."""
+    rows = [[{"text": "🤖 اسأل البوت (سعر دلوقتي وحاسبة)", "url": f"https://t.me/{bot_username()}"}]]
+    if PROMO:
+        rows.append([{"text": "🔥 قناة عروض وخصومات أمازون", "url": PROMO_LINK}])
+    return {"inline_keyboard": rows}
+
+
 def send(chat_id, text):
-    r = requests.post(f"{API}/sendMessage", json={"chat_id": chat_id, "text": text,
-                                                  "disable_web_page_preview": True}, timeout=20)
+    payload = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
+    if str(chat_id) == str(CHANNEL):
+        payload["reply_markup"] = channel_kb()
+    r = requests.post(f"{API}/sendMessage", json=payload, timeout=20)
     r.raise_for_status()
 
 
