@@ -26,6 +26,7 @@ from datetime import datetime
 
 import requests
 
+VERSION = "v4-arrows"
 TOKEN = os.environ.get("GOLD_BOT_TOKEN", "")
 CHANNEL = os.environ.get("GOLD_CHANNEL", "@GoldDollaregypt")
 MORNING = int(os.environ.get("GOLD_MORNING", "9"))
@@ -129,7 +130,7 @@ def gold_lines(p):
         x = p.get(aid)
         if not x or x["buy"] is None:
             continue
-        s = f"{x['label']}: {fmt(x['buy'])} جنيه"
+        s = f"{x['label']} ← {fmt(x['buy'])} جنيه"
         if x.get("sell") is not None and aid != "GOLD24K-EGP":
             s += f" (شراء) / {fmt(x['sell'])} (بيع)"
         rows.append(s)
@@ -149,28 +150,36 @@ def currency_lines(p, ids=None):
         x = p.get(aid)
         if not x or x["buy"] is None:
             continue
-        rows.append(f"{x['emoji']} {x['label']}: شراء {fmt(x['buy'])} / بيع {fmt(x['sell'])} جنيه")
+        rows.append(f"{x['emoji']} {x['label']} ← شراء {fmt(x['buy'])} / بيع {fmt(x['sell'])} جنيه")
     return rows
 
 
-NOTE = "⚠️ الأسعار بتتغير خلال اليوم وبتختلف من تاجر للتاني، ودي مش نصيحة استثمار. المصدر: Daleelak"
+def _v(p, aid, side="buy"):
+    return (p.get(aid) or {}).get(side)
 
 
 def build_message(p, title="📅 أسعار النهاردة"):
-    parts = [f"{title} - {now_ar()}", ""]
+    rows = [f"{title} - {now_ar()}", ""]
     g = gold_lines(p)
     if g:
-        parts += ["🥇 الذهب (بدون مصنعية):"] + g + [""]
-    s = silver_lines(p)
-    if s:
-        parts += ["🥈 الفضة:"] + s + [""]
-    c = currency_lines(p)
+        rows += ["🥇 الذهب (بدون مصنعية):"] + g
+    b21, s21 = _v(p, "GOLD21K-EGP"), _v(p, "GOLD21K-EGP", "sell")
+    if b21 is not None and s21 is not None:
+        rows += ["", f"🔹 فرق البيع والشراء لعيار 21 ← {fmt(abs(float(b21) - float(s21)))} جنيه"]
+    sv = []
+    if _v(p, "SILVER999-EGP") is not None:
+        sv.append(f"🥈 فضة ← {fmt(_v(p, 'SILVER999-EGP'))} جنيه")
+    if _v(p, "SILVERPOUND-EGP") is not None:
+        sv.append(f"🥈 جنيه الفضة ← {fmt(_v(p, 'SILVERPOUND-EGP'))} جنيه")
+    if sv:
+        rows += [""] + sv
+    c = currency_lines(p, {"USD-EGP", "EUR-EGP", "SAR-EGP"})
     if c:
-        parts += ["💱 العملات:"] + c + [""]
-    parts.append(NOTE)
+        rows += ["", "💱 العملات:"] + c
+    rows += ["", "ℹ️ الأسعار بتتغير خلال اليوم وبتختلف من تاجر للتاني. المصدر: Daleelak"]
     if PROMO:
-        parts += ["", f"🔥 عروض وخصومات أمازون كل يوم: {PROMO_LINK}"]
-    return "\n".join(parts)
+        rows += ["", f"🔥 عروض أمازون كل يوم: {PROMO_LINK}"]
+    return "\n".join(rows)
 
 
 # ---------------------------------------------------------------- تليجرام
@@ -359,6 +368,6 @@ if __name__ == "__main__":
             print(aid, "buy=", best(a, "buy")[0], "sell=", best(a, "sell")[0])
     elif "--test" in sys.argv:
         print(build_message(get_prices()))
-        print("\n--- OK ---")
+        print(f"\n--- OK ({VERSION}) ---")
     else:
         main()
