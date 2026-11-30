@@ -6,10 +6,10 @@
 الإعدادات في ~/env.sh (مش جوه الملف، عشان التوكن ما يتنشرش على GitHub):
   export GOLD_BOT_TOKEN=...        (إجباري)
   export GOLD_CHANNEL=@GoldDollaregypt
-  export GOLD_MORNING=9            ساعة ملخص الصبح
-  export GOLD_EVENING=18           ساعة ملخص المساء
-  export GOLD_ALERT_GOLD=100       تنبيه لو عيار 21 اتحرك كده جنيه
-  export GOLD_ALERT_USD=0.5        تنبيه لو الدولار اتحرك كده جنيه
+  export GOLD_SLOTS=9,13,18,22     ساعات الملخصات اليومية (بتوقيت الموبايل)
+  export GOLD_CHECK_MIN=15         كل كام دقيقة يفحص حركة السعر
+  export GOLD_ALERT_GOLD=50        تنبيه لو عيار 21 اتحرك كده جنيه
+  export GOLD_ALERT_USD=0.25       تنبيه لو الدولار اتحرك كده جنيه
   export GOLD_PROMO=1              (0 يشيل سطر قناة العروض من الملخصات)
 
 أوامر للتجربة:
@@ -26,13 +26,13 @@ from datetime import datetime
 
 import requests
 
-VERSION = "v4-arrows"
+VERSION = "v5-slots"
 TOKEN = os.environ.get("GOLD_BOT_TOKEN", "")
 CHANNEL = os.environ.get("GOLD_CHANNEL", "@GoldDollaregypt")
-MORNING = int(os.environ.get("GOLD_MORNING", "9"))
-EVENING = int(os.environ.get("GOLD_EVENING", "18"))
-ALERT_GOLD = float(os.environ.get("GOLD_ALERT_GOLD", "100"))
-ALERT_USD = float(os.environ.get("GOLD_ALERT_USD", "0.5"))
+SLOTS = sorted({int(x) for x in os.environ.get("GOLD_SLOTS", "9,13,18,22").replace(" ", "").split(",") if x.isdigit()})
+CHECK_MIN = float(os.environ.get("GOLD_CHECK_MIN", "15"))
+ALERT_GOLD = float(os.environ.get("GOLD_ALERT_GOLD", "50"))
+ALERT_USD = float(os.environ.get("GOLD_ALERT_USD", "0.25"))
 PROMO = os.environ.get("GOLD_PROMO", "1") != "0"
 PROMO_LINK = "https://t.me/PromoCodeOnlain"
 
@@ -248,6 +248,16 @@ def check_alert(p):
         save_state(st)
 
 
+def slot_title(h):
+    if h < 12:
+        return "☀️ أسعار الصبح"
+    if h < 17:
+        return "🕐 أسعار الظهر"
+    if h < 21:
+        return "🌙 أسعار المساء"
+    return "🌃 أسعار آخر اليوم"
+
+
 def scheduler():
     while True:
         try:
@@ -255,13 +265,13 @@ def scheduler():
             st = load_state()
             today = datetime.now().date().isoformat()
             due = None
-            if MORNING <= h < MORNING + 3 and not st.get(f"posted_{today}_morning"):
-                due = ("morning", "☀️ أسعار الصبح")
-            elif EVENING <= h < EVENING + 3 and not st.get(f"posted_{today}_evening"):
-                due = ("evening", "🌙 أسعار المساء")
+            for slot in SLOTS:
+                # الملخص بينزل في ساعته أو في الساعتين بعدها (لو الموبايل كان مقفول)، ومرة واحدة بس
+                if slot <= h < slot + 2 and not st.get(f"posted_{today}_{slot}"):
+                    due = (str(slot), slot_title(slot))
             if due:
                 post_slot(get_prices(), *due)
-            elif time.time() - st.get("last_alert_check", 0) >= 1800:
+            elif time.time() - st.get("last_alert_check", 0) >= CHECK_MIN * 60:
                 check_alert(get_prices())
         except Exception:
             traceback.print_exc()
@@ -357,7 +367,7 @@ def main():
     if not TOKEN:
         print("⚠️ ناقص GOLD_BOT_TOKEN في ~/env.sh")
         return
-    print(f"gold bot on: channel={CHANNEL} morning={MORNING} evening={EVENING}", flush=True)
+    print(f"gold bot on: channel={CHANNEL} slots={SLOTS} check={CHECK_MIN}min", flush=True)
     threading.Thread(target=scheduler, daemon=True).start()
     poll_commands()
 
