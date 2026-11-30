@@ -10,6 +10,7 @@
   export GOLD_CHECK_MIN=15         كل كام دقيقة يفحص حركة السعر
   export GOLD_ALERT_GOLD=50        تنبيه لو عيار 21 اتحرك كده جنيه
   export GOLD_ALERT_USD=0.25       تنبيه لو الدولار اتحرك كده جنيه
+  export GOLD_REQUIRE_SUB=1        (0 يلغي شرط الاشتراك في القناة)
   export GOLD_PROMO=1              (0 يشيل سطر قناة العروض من الملخصات)
 
 أوامر للتجربة:
@@ -21,12 +22,13 @@ import sys
 import json
 import time
 import threading
+import sqlite3
 import traceback
 from datetime import datetime
 
 import requests
 
-VERSION = "v6-button"
+VERSION = "v7-stats"
 TOKEN = os.environ.get("GOLD_BOT_TOKEN", "")
 CHANNEL = os.environ.get("GOLD_CHANNEL", "@GoldDollaregypt")
 SLOTS = sorted({int(x) for x in os.environ.get("GOLD_SLOTS", "9,13,18,22").replace(" ", "").split(",") if x.isdigit()})
@@ -34,6 +36,11 @@ CHECK_MIN = float(os.environ.get("GOLD_CHECK_MIN", "15"))
 ALERT_GOLD = float(os.environ.get("GOLD_ALERT_GOLD", "50"))
 ALERT_USD = float(os.environ.get("GOLD_ALERT_USD", "0.25"))
 PROMO = os.environ.get("GOLD_PROMO", "1") != "0"
+REQUIRE_SUB = os.environ.get("GOLD_REQUIRE_SUB", "1") != "0"
+try:
+    OWNER_ID = int(os.environ.get("OWNER_ID", "0") or 0)
+except ValueError:
+    OWNER_ID = 0
 PROMO_LINK = "https://t.me/PromoCodeOnlain"
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -204,9 +211,11 @@ def channel_kb():
     return {"inline_keyboard": rows}
 
 
-def send(chat_id, text):
+def send(chat_id, text, markup=None):
     payload = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
-    if str(chat_id) == str(CHANNEL):
+    if markup:
+        payload["reply_markup"] = markup
+    elif str(chat_id) == str(CHANNEL):
         payload["reply_markup"] = channel_kb()
     r = requests.post(f"{API}/sendMessage", json=payload, timeout=20)
     r.raise_for_status()
@@ -301,6 +310,108 @@ def scheduler():
         time.sleep(60)
 
 
+# ---------------------------------------------------------------- المستخدمين والاشتراك والإحصائيات
+DB = os.path.join(BASE, "bot_data.db")
+_mem = {}
+_warned = {"member": False}
+
+
+def db():
+    c = sqlite3.connect(DB, timeout=20)
+    c.execute("""CREATE TABLE IF NOT EXISTS gold_users(uid INTEGER PRIMARY KEY, username TEXT, name TEXT,
+                 first_ts INTEGER, last_ts INTEGER, n INTEGER DEFAULT 0)""")
+    c.execute("CREATE TABLE IF NOT EXISTS gold_cmds(ts INTEGER, uid INTEGER, cmd TEXT)")
+    return c
+
+
+def record_user(user, cmd):
+    uid = user.get("id")
+    if not uid:
+        return
+    name = " ".join(x for x in (user.get("first_name"), user.get("last_name")) if x) or ""
+    now = int(time.time())
+    try:
+        c = db()
+        c.execute("""INSERT INTO gold_users(uid,username,name,first_ts,last_ts,n) VALUES(?,?,?,?,?,1)
+                     ON CONFLICT(uid) DO UPDATE SET username=excluded.username, name=excluded.name,
+                     last_ts=excluded.last_ts, n=n+1""", (uid, user.get("username") or "", name, now, now))
+        c.execute("INSERT INTO gold_cmds VALUES(?,?,?)", (now, uid, cmd))
+        c.commit()
+        c.close()
+    except Exception as e:
+        print("record_user error:", e, flush=True)
+
+
+def is_member(uid):
+    """مشترك في القناة؟ لو البوت مش أدمن فيها (مايقدرش يتأكد) بنسمح بدل ما نوقّف البوت."""
+    if not REQUIRE_SUB or uid == OWNER_ID:
+        return True
+    hit = _mem.get(uid)
+    if hit and time.time() - hit < 600:
+        return True
+    try:
+        r = requests.get(f"{API}/getChatMember", params={"chat_id": CHANNEL, "user_id": uid}, timeout=15).json()
+        if not r.get("ok"):
+            if not _warned["member"]:
+                _warned["member"] = True
+                print("membership check failed:", r.get("description"), "- خلي البوت أدمن في القناة", flush=True)
+            return True
+        res = r["result"]
+        ok = res.get("status") in ("member", "administrator", "creator") or (
+            res.get("status") == "restricted" and res.get("is_member", True))
+        if ok:
+            _mem[uid] = time.time()
+        return ok
+    except Exception:
+        return True
+
+
+def join_markup():
+    return {"inline_keyboard": [[{"text": "📢 اشترك في القناة", "url": "https://t.me/" + CHANNEL.lstrip("@")}]]}
+
+
+JOIN_MSG = ("🔒 البوت للمشتركين في القناة بس.\n"
+            "اشترك في القناة من الزرار اللي تحت، وبعدها ابعت الأمر تاني 👇")
+
+
+def stats_text():
+    now = time.time()
+    today0 = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    c = db()
+    q = lambda sql, *a: c.execute(sql, a).fetchone()[0]
+    total = q("SELECT COUNT(*) FROM gold_users")
+    new_today = q("SELECT COUNT(*) FROM gold_users WHERE first_ts>=?", today0)
+    new_week = q("SELECT COUNT(*) FROM gold_users WHERE first_ts>=?", now - 7 * 86400)
+    active_week = q("SELECT COUNT(*) FROM gold_users WHERE last_ts>=?", now - 7 * 86400)
+    cmds_today = q("SELECT COUNT(*) FROM gold_cmds WHERE ts>=?", today0)
+    cmds_week = q("SELECT COUNT(*) FROM gold_cmds WHERE ts>=?", now - 7 * 86400)
+    top = c.execute("SELECT cmd, COUNT(*) n FROM gold_cmds WHERE ts>=? GROUP BY cmd ORDER BY n DESC LIMIT 6",
+                    (now - 7 * 86400,)).fetchall()
+    last = c.execute("SELECT username,name,uid,first_ts FROM gold_users ORDER BY first_ts DESC LIMIT 8").fetchall()
+    c.close()
+    members = None
+    try:
+        r = requests.get(f"{API}/getChatMemberCount", params={"chat_id": CHANNEL}, timeout=15).json()
+        if r.get("ok"):
+            members = r["result"]
+    except Exception:
+        pass
+    rows = ["📊 إحصائيات بوت الذهب", ""]
+    if members is not None:
+        rows.append(f"📢 مشتركين القناة: {members:,}")
+    rows += [f"👥 مستخدمين البوت: {total:,}",
+             f"   جداد النهارده: {new_today} | آخر 7 أيام: {new_week} | نشطين آخر 7 أيام: {active_week}",
+             "", f"💬 أوامر اتبعتت: النهارده {cmds_today} | آخر 7 أيام {cmds_week}"]
+    if top:
+        rows += ["", "🔥 أكتر الأوامر استخداماً (آخر 7 أيام):"] + [f"{cmd} — {n} مرة" for cmd, n in top]
+    if last:
+        rows += ["", "🆕 آخر الداخلين:"]
+        for un, name, uid, ts in last:
+            who = (f"@{un}" if un else (name or str(uid)))
+            rows.append(f"{who} — {datetime.fromtimestamp(ts):%d/%m %H:%M}")
+    return "\n".join(rows)
+
+
 # ---------------------------------------------------------------- أوامر المستخدمين
 HELP = ("أهلاً بيك في بوت أسعار الذهب والعملات 🇪🇬\n\n"
         "/gold - الذهب\n/silver - الفضة\n/dollar - الدولار\n/rates - كل الأسعار\n/more - عملات تانية (قطري، أردني، كندي، يوان...)\n"
@@ -365,9 +476,22 @@ def poll_commands():
                 msg = u.get("message") or {}
                 text = (msg.get("text") or "").strip()
                 chat = (msg.get("chat") or {}).get("id")
+                user = msg.get("from") or {}
                 if not text.startswith("/") or not chat:
                     continue
                 try:
+                    cmd = text.split()[0].split("@")[0].lower()
+                    record_user(user, cmd)
+                    uid = user.get("id")
+                    if cmd == "/stats":
+                        if OWNER_ID == 0:
+                            send(chat, f"رقمك (ID): {uid}\nحطه في OWNER_ID في ملف env.sh وشغّل البوتات تاني.")
+                        elif uid == OWNER_ID:
+                            send(chat, stats_text())
+                        continue
+                    if not is_member(uid):
+                        send(chat, JOIN_MSG, join_markup())
+                        continue
                     reply = answer(text)
                     if reply:
                         send(chat, reply)
