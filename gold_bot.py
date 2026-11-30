@@ -51,6 +51,12 @@ CURRENCIES = [("USD-EGP", "الدولار", "💵", ("usd", "dollar", "دولا�
               ("AED-EGP", "الدرهم الإماراتي", "🇦🇪", ("aed", "dirham", "درهم")),
               ("GBP-EGP", "الجنيه الإسترليني", "💷", ("gbp", "pound", "استرليني")),
               ("KWD-EGP", "الدينار الكويتي", "🇰🇼", ("kwd", "dinar", "دينار"))]
+SILVER = [("SILVER999-EGP", "فضة عيار 999"), ("SILVER925-EGP", "فضة عيار 925"),
+          ("SILVER800-EGP", "فضة عيار 800"), ("SILVERPOUND-EGP", "جنيه الفضة")]
+EXTRA = [("QAR-EGP", "الريال القطري", ("qar", "قطري")), ("OMR-EGP", "الريال العماني", ("omr", "عماني")),
+         ("BHD-EGP", "الدينار البحريني", ("bhd", "بحريني")), ("JOD-EGP", "الدينار الأردني", ("jod", "اردني", "أردني")),
+         ("CAD-EGP", "الدولار الكندي", ("cad", "كندي")), ("AUD-EGP", "الدولار الأسترالي", ("aud", "استرالي")),
+         ("CNY-EGP", "اليوان الصيني", ("cny", "yuan", "يوان"))]
 DAYS = ["الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
 MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر",
           "أكتوبر", "نوفمبر", "ديسمبر"]
@@ -87,10 +93,14 @@ def get_prices():
             bv, bb = best(a, "buy")
             sv, sb = best(a, "sell")
             out[aid] = {"label": label, "emoji": emoji, "buy": bv, "buy_by": bb, "sell": sv, "sell_by": sb}
-    for aid, a in assets.items():
-        if "SILVER" in aid.upper() and "EGP" in aid.upper():
-            out[aid] = {"label": silver_label(aid), "buy": best(a, "buy")[0], "sell": best(a, "sell")[0],
-                        "silver": True}
+    for aid, label in SILVER:
+        a = assets.get(aid)
+        if a:
+            out[aid] = {"label": label, "buy": best(a, "buy")[0], "sell": best(a, "sell")[0], "silver": True}
+    for aid, label, _ in EXTRA:
+        a = assets.get(aid)
+        if a:
+            out[aid] = {"label": label, "buy": best(a, "buy")[0], "sell": best(a, "sell")[0], "extra": True}
     return out
 
 
@@ -251,7 +261,7 @@ def scheduler():
 
 # ---------------------------------------------------------------- أوامر المستخدمين
 HELP = ("أهلاً بيك في بوت أسعار الذهب والعملات 🇪🇬\n\n"
-        "/gold - الذهب\n/silver - الفضة\n/dollar - الدولار\n/rates - كل الأسعار\n"
+        "/gold - الذهب\n/silver - الفضة\n/dollar - الدولار\n/rates - كل الأسعار\n/more - عملات تانية (قطري، أردني، كندي، يوان...)\n"
         "/calc 10 21 - سعر 10 جرام عيار 21 (أو 24 أو 18)\n"
         "/calc 100 usd - تحويل 100 دولار لجنيه (usd eur sar aed gbp kwd)\n\n"
         f"قناتنا: {CHANNEL}")
@@ -288,7 +298,16 @@ def answer(text):
                 price = p[aid]["sell"]
                 return (f"🧮 {amount:g} من ({label}) = {amount * float(price):,.0f} جنيه\n"
                         f"(بسعر البيع {fmt(price)} جنيه)")
+        for aid, label, aliases in EXTRA:
+            if what in aliases and p.get(aid):
+                price = p[aid]["sell"]
+                return (f"🧮 {amount:g} من ({label}) = {amount * float(price):,.0f} جنيه\n"
+                        f"(بسعر البيع {fmt(price)} جنيه)")
         return "اكتب كده:\n/calc 10 21\nأو\n/calc 100 usd"
+    if cmd == "/more":
+        rows = [f"{x['label']}: شراء {fmt(x['buy'])} / بيع {fmt(x['sell'])} جنيه"
+                for x in p.values() if x.get("extra") and x["buy"] is not None]
+        return "🌍 عملات تانية:\n" + "\n".join(rows or ["مش متاحة دلوقتي"])
     return None
 
 
