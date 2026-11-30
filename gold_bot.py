@@ -28,7 +28,7 @@ from datetime import datetime
 
 import requests
 
-VERSION = "v7-stats"
+VERSION = "v8-raw"
 TOKEN = os.environ.get("GOLD_BOT_TOKEN", "")
 CHANNEL = os.environ.get("GOLD_CHANNEL", "@GoldDollaregypt")
 SLOTS = sorted({int(x) for x in os.environ.get("GOLD_SLOTS", "9,13,18,22").replace(" ", "").split(",") if x.isdigit()})
@@ -523,6 +523,14 @@ if __name__ == "__main__":
     if "--assets" in sys.argv:
         for aid, a in fetch_feed().items():
             print(aid, "buy=", best(a, "buy")[0], "sell=", best(a, "sell")[0])
+    elif "--raw" in sys.argv:
+        # يطبع الشكل الخام للفيد عشان نعرف فيه إيه (مفاتيح الفيد + أصل واحد)
+        i = sys.argv.index("--raw")
+        aid = sys.argv[i + 1] if len(sys.argv) > i + 1 else "USD-EGP"
+        raw = requests.get(FEED_URL, headers=HEADERS, timeout=20).json()
+        print("TOP:", {k: (v if k != "assets" else f"[{len(v)} assets]") for k, v in raw.items()})
+        a = next((x for x in raw.get("assets", []) if x.get("id") == aid), None)
+        print(aid, "=>", json.dumps(a, ensure_ascii=False)[:2500])
     elif "--test" in sys.argv:
         print(build_message(get_prices()))
         print(f"\n--- OK ({VERSION}) ---")
