@@ -39,6 +39,7 @@ except ValueError:
 
 CHANNEL = "@PromoCodeOnlain"
 CHANNEL_LINK = "https://t.me/PromoCodeOnlain"
+MAX_BONUS = int(os.environ.get("CONTEST_MAX_BONUS", "20"))  # أقصى عدد دعوات بيزوّد التذاكر في مسابقة الجوايز
 MIN_REFS = 20  # أقل عدد أصحاب لازم الشخص يدعيهم ويشتركوا عشان يتأهل للسحب
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB_FILE = os.path.join(BASE, "contests.json")
@@ -123,7 +124,67 @@ def remaining_text(ts):
     return f"{max(1, rem // 60)} دقيقة"
 
 
+def bar(done, total, n=10):
+    k = int(round(n * min(done, total) / total)) if total else 0
+    return "▓" * k + "░" * (n - k)
+
+
+def tiers_unlocked(c, count=None):
+    count = len(c.get("entries", {})) if count is None else count
+    return min(c["max_winners"], count // c["unit"])
+
+
+def weight_of(e):
+    return 1 + min(len(e.get("refs", [])), MAX_BONUS)
+
+
+def tiers_status(c, uid=None):
+    n = len(c.get("entries", {}))
+    k = tiers_unlocked(c, n)
+    lines = [f"👥 المشاركين دلوقتي: {n:,}", f"🎟 الجوايز المفتوحة: {k} من {c['max_winners']}"]
+    if k < c["max_winners"]:
+        lines.append(f"🎯 باقي {c['unit'] * (k + 1) - n:,} مشارك للجايزة رقم {k + 1}")
+    e = c.get("entries", {}).get(str(uid)) if uid is not None else None
+    if e:
+        tot = sum(weight_of(x) for x in c["entries"].values())
+        lines += ["", f"👫 أصحابك اللي دخلوا من لينكك: {len(e['refs'])}",
+                  f"🎫 تذاكرك في السحب: {weight_of(e)}",
+                  f"📈 حصتك من إجمالي التذاكر: {weight_of(e) / tot * 100:.2f}%"]
+    return "\n".join(lines)
+
+
+def contest_text_tiers(c, reminder=False):
+    n = len(c.get("entries", {}))
+    unit, mx = c["unit"], c["max_winners"]
+    k = tiers_unlocked(c, n)
+    nxt = f"🎯 باقي {unit * (k + 1) - n:,} مشارك للقسيمة رقم {k + 1}\n" if k < mx else "🔥 وصلنا لأقصى عدد قسايم!\n"
+    guar = "✅ قسيمة واحدة على الأقل مضمونة حتى لو العدد أقل\n" if c.get("guarantee") else ""
+    return (
+        "🎁 <b>مسابقة: جوايز مجانية من قناة عروض وخصومات!</b>\n\n"
+        f"🏆 كل <b>{unit:,}</b> مشارك = جايزة: <b>{html.escape(c['prize'])}</b>\n"
+        f"🔝 بحد أقصى {mx} جوايز\n"
+        f"{guar}\n"
+        f"📊 المشاركين دلوقتي: <b>{n:,}</b>\n"
+        f"🎟 الجوايز المفتوحة: <b>{k}</b> من {mx}\n"
+        f"{bar(n, unit * mx)}\n"
+        f"{nxt}\n"
+        "📌 طريقة المشاركة:\n"
+        "1️⃣ اشترك في قناة عروض وخصومات\n"
+        "2️⃣ دوس على زر \"🎁 شارك دلوقتي\" تحت\n\n"
+        "🏆 السحب عشوائي بين المشاركين اللي لسه مشتركين في القناة وقت الانتهاء، "
+        "والفايزين بيتعلنوا هنا في القناة.\n"
+        f"⏰ آخر موعد: {fmt_time(c['end_ts'])}\n\n"
+        "🔥 عاوز تزوّد فرصتك في الفوز؟ ادعي أصحابك! كل صديق يدخل من لينكك الخاص وهو مشترك في القناة "
+        "بيزوّد تذاكرك في السحب، وكل ما تدعي أكتر فرصتك بتكتر (ولينكك بيوصلك بعد ما تشارك).\n"
+        "وكل مشارك جديد بيقرّبنا من جوايز أكتر ❤️\n"
+        "ℹ️ المسابقة من القناة بس، ومش تابعة ولا مدعومة من أمازون أو فيسبوك أو تليجرام.\n\n"
+        f"{CHANNEL_LINK}"
+    )
+
+
 def contest_text(c, reminder=False):
+    if c.get("mode") == "tiers":
+        return contest_text_tiers(c, reminder)
     extra = ""
     if reminder:
         extra = (
@@ -219,6 +280,35 @@ async def handle_join(context, user, cid, ref):
 
     uid = str(user.id)
     entries = c["entries"]
+
+    if c.get("mode") == "tiers":
+        tlink = personal_link(context, cid, user.id)
+        if uid in entries:
+            await send(
+                "إنت مشارك بالفعل ✅\n\n" + tiers_status(c, user.id) +
+                "\n\nعشان تزوّد فرصتك ابعت لينكك لأصحابك 👇\n" + tlink,
+                disable_web_page_preview=True, reply_markup=me_kb(cid))
+            return
+        entries[uid] = {"name": user.full_name or "مشارك", "refs": [], "ts": time.time()}
+        if ref and ref != user.id and str(ref) in entries:
+            entries[str(ref)]["refs"].append(user.id)
+            try:
+                await context.bot.send_message(
+                    ref, f"🎉 {user.full_name or 'صاحبك'} دخل المسابقة من لينكك!\n\n{tiers_status(c, ref)}",
+                    reply_markup=me_kb(cid))
+            except Exception:
+                pass
+        save_db()
+        await send(
+            "تم تسجيلك في المسابقة ✅🎉\n\n"
+            f"{tiers_status(c, user.id)}\n\n"
+            "🔥 عاوز تزوّد فرصتك في الفوز؟ ابعت لينكك ده لأصحابك. كل صديق يدخل منه وهو مشترك في القناة "
+            "بيزوّد تذاكرك في السحب:\n"
+            f"{tlink}\n\n"
+            f"النتيجة بتتعلن في القناة يوم {fmt_time(c['end_ts'])}",
+            disable_web_page_preview=True, reply_markup=me_kb(cid))
+        return
+
     link = personal_link(context, cid, user.id)
 
     if uid in entries:
@@ -272,6 +362,89 @@ async def on_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ---------------------------------------------------------------- finishing
+async def finish_tiers(app, cid, c):
+    bot = app.bot
+    cache = {}
+
+    async def member_ok(uid):
+        if uid not in cache:
+            try:
+                cache[uid] = await is_member(bot, uid)
+            except Exception:
+                cache[uid] = True
+            await asyncio.sleep(0.05)
+        return cache[uid]
+
+    pool = []  # (uid, entry, valid_invites, weight)
+    for uid, e in c["entries"].items():
+        if not await member_ok(int(uid)):
+            continue
+        valid = 0
+        for r in e.get("refs", []):
+            if await member_ok(r):
+                valid += 1
+        pool.append((int(uid), e, valid, 1 + min(valid, MAX_BONUS)))
+
+    n = min(c["max_winners"], len(pool) // c["unit"])
+    if n == 0 and c.get("guarantee") and pool:
+        n = 1
+    rng = random.SystemRandom()
+    items, chosen = pool[:], []
+    for _ in range(min(n, len(items))):
+        i = rng.choices(range(len(items)), weights=[w for _, _, _, w in items])[0]
+        chosen.append(items.pop(i))
+
+    c["status"] = "done"
+    c["winner_ids"] = [u for u, _, _, _ in chosen]
+    save_db()
+    if c.get("chan_msg"):
+        try:
+            await bot.edit_message_reply_markup(c["chan_msg"][0], c["chan_msg"][1], reply_markup=None)
+        except Exception:
+            pass
+
+    if chosen:
+        lines = "\n".join(
+            f"🏅 {mention(u, e['name'])}" + (f" — دعا {v} صديق" if v else "") for u, e, v, _ in chosen)
+        text = (
+            "🎉 <b>انتهت المسابقة!</b>\n\n"
+            f"🏆 الجايزة لكل فايز: <b>{html.escape(c['prize'])}</b>\n"
+            f"👥 عدد المشاركين: {len(c['entries']):,}\n"
+            f"✅ المشاركين المشتركين لحد دلوقتي: {len(pool):,}\n"
+            f"🎟 عدد الجوايز: {len(chosen)}\n\n"
+            f"<b>الفايزين (اتسحبوا عشوائياً حسب التذاكر):</b>\n{lines}\n\n"
+            "مبروك للفايزين 🎊 هنتواصل معاكم هنا في الخاص.\n\n"
+            f"📢 قناة عروض وخصومات\n{CHANNEL_LINK}"
+        )
+    else:
+        text = (
+            "انتهت المسابقة 🙏\n"
+            f"عدد المشاركين ({len(pool):,}) ماوصلش للحد الأدنى للجايزة الأولى ({c['unit']:,} مشارك)، "
+            "فمفيش فايز المرة دي.\n\nتابعوا القناة للمسابقات الجاية."
+        )
+    try:
+        await bot.send_message(CHANNEL, text, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+    except Exception as e:
+        log.warning("announce failed: %s", type(e).__name__)
+        if OWNER_ID:
+            await bot.send_message(OWNER_ID, "معرفتش أعلن النتيجة في القناة، تأكد إن البوت أدمن فيها.\n\n" + text,
+                                   parse_mode=ParseMode.HTML)
+    for u, _, _, _ in chosen:
+        try:
+            await bot.send_message(u, f"🎉 مبروك! كسبت في المسابقة\n🏆 {c['prize']}\nهنتواصل معاك هنا.")
+        except Exception:
+            pass
+    if OWNER_ID:
+        names = "\n".join(f"{mention(u, e['name'])} ({u}) — {v} دعوة" for u, e, v, _ in chosen) or "لا يوجد"
+        try:
+            await bot.send_message(
+                OWNER_ID,
+                f"خلصت المسابقة رقم {cid} ✅\nالمشاركين: {len(c['entries'])} — المشتركين: {len(pool)}\nالفايزين:\n{names}",
+                parse_mode=ParseMode.HTML)
+        except Exception:
+            pass
+
+
 async def finish_contest(app, cid):
     c = DB["contests"].get(str(cid))
     if not c or c["status"] != "open":
@@ -279,6 +452,9 @@ async def finish_contest(app, cid):
     c["status"] = "closing"
     save_db()
     bot = app.bot
+    if c.get("mode") == "tiers":
+        await finish_tiers(app, cid, c)
+        return
     need = c.get("min_refs", MIN_REFS)
 
     cache = {}
@@ -378,6 +554,19 @@ async def check_job(context: ContextTypes.DEFAULT_TYPE):
             except Exception as e:
                 log.warning("finish failed: %s", type(e).__name__)
             continue
+        if c.get("mode") == "tiers" and c.get("chan_msg"):
+            n = len(c["entries"])
+            if n != c.get("last_count") and now - c.get("last_edit", 0) >= 600:
+                try:
+                    await context.bot.edit_message_text(
+                        contest_text(c), chat_id=c["chan_msg"][0], message_id=c["chan_msg"][1],
+                        parse_mode=ParseMode.HTML, disable_web_page_preview=True,
+                        reply_markup=join_kb(context.application.bot_data["username"], cid))
+                except Exception as e:
+                    log.warning("counter edit failed: %s", type(e).__name__)
+                c["last_count"] = n
+                c["last_edit"] = now
+                save_db()
         rh = c.get("repeat_hours") or 0
         if rh and c["end_ts"] - now > 900 and now - c.get("last_post_ts", now) >= rh * 3600:
             try:
@@ -391,7 +580,9 @@ async def check_job(context: ContextTypes.DEFAULT_TYPE):
 # ---------------------------------------------------------------- owner
 HELP = (
     "أهلاً يا صاحب القناة 👋\n\n"
-    "/new — مسابقة جديدة\n"
+    "/new — مسابقة بالدعوات (كل واحد يدعي أصحابه)\n"
+    "/newtiers — مسابقة جوايز بالمشاركين (كل X مشارك = جايزة)\n"
+    "/stats — إحصائيات المسابقة دلوقتي (ولأي مسابقة: /stats رقم)\n"
     "/list — المسابقات المفتوحة\n"
     "/repost رقم — نشر المسابقة تاني في القناة دلوقتي\n"
     "/auto رقم ساعات — نشرها تاني تلقائي كل كام ساعة (0 للإيقاف)\n"
@@ -416,10 +607,70 @@ async def cmd_new(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 @owner_only
+async def cmd_newtiers(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data["new"] = {"step": "t_prize", "mode": "tiers"}
+    await update.message.reply_text(
+        "اكتب وصف الجايزة لكل فايز (مثلاً: قسيمة شراء بـ 1,000 جنيه من أمازون مصر). ولو عايز تلغي ابعت: إلغاء")
+
+
+def contest_stats(c, cid):
+    now = time.time()
+    ents = c.get("entries", {})
+    n = len(ents)
+    total_inv = sum(len(e.get("refs", [])) for e in ents.values())
+    inviters = [(e.get("name") or "مشارك", len(e["refs"])) for e in ents.values() if e.get("refs")]
+    inviters.sort(key=lambda x: -x[1])
+    tot_w = sum(weight_of(e) for e in ents.values()) if c.get("mode") == "tiers" else None
+    last_hour = sum(1 for e in ents.values() if e.get("ts", 0) >= now - 3600)
+    last_day = sum(1 for e in ents.values() if e.get("ts", 0) >= now - 86400)
+    st = {"open": "مفتوحة", "done": "انتهت", "cancelled": "اتلغت", "closing": "بتتسحب"}.get(c["status"], c["status"])
+    rows = [f"📊 مسابقة #{cid} — {st}", f"🏆 {c['prize']}"]
+    if c.get("mode") == "tiers":
+        rows += [f"👥 المشاركين: {n:,}", f"🎟 الجوايز المفتوحة: {tiers_unlocked(c)} من {c['max_winners']} (كل {c['unit']:,} مشارك)"]
+        if tiers_unlocked(c) < c["max_winners"]:
+            rows.append(f"🎯 باقي {c['unit'] * (tiers_unlocked(c) + 1) - n:,} للجايزة الجاية")
+        rows += [f"🆕 دخلوا آخر ساعة: {last_hour} | آخر 24 ساعة: {last_day}",
+                 f"👫 إجمالي الدعوات: {total_inv:,} (من {len(inviters)} شخص دعوا حد)",
+                 f"🎫 إجمالي التذاكر: {tot_w:,}"]
+    else:
+        need = c.get("min_refs", MIN_REFS)
+        ok = sum(1 for e in ents.values() if len(e["refs"]) >= need)
+        rows += [f"👥 المشاركين: {n:,}", f"✅ المؤهلين: {ok}", f"👫 إجمالي الدعوات: {total_inv:,}"]
+    if c["status"] == "open":
+        rows.append(f"⏳ باقي: {remaining_text(c['end_ts'])} (ينتهي {fmt_time(c['end_ts'])})")
+    if inviters:
+        rows += ["", "🏅 أكتر الداعين:"] + [f"{i}. {nm} — {k}" for i, (nm, k) in enumerate(inviters[:8], 1)]
+    return "\n".join(rows)
+
+
+@owner_only
+async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    cs = DB["contests"]
+    if context.args and context.args[0] in cs:
+        await update.message.reply_text(contest_stats(cs[context.args[0]], context.args[0])[:4000])
+        return
+    ids = sorted(cs.keys(), key=int, reverse=True)
+    if not ids:
+        await update.message.reply_text("مفيش مسابقات لسه. ابدأ بـ /newtiers")
+        return
+    opened = [i for i in ids if cs[i]["status"] == "open"]
+    parts = [contest_stats(cs[i], i) for i in (opened or ids[:1])]
+    older = [i for i in ids if i not in opened][:3]
+    if opened and older:
+        parts.append("📁 مسابقات قديمة:\n" + "\n".join(
+            f"#{i} — {cs[i]['prize']} — {len(cs[i]['entries'])} مشارك ({cs[i]['status']})" for i in older))
+    await update.message.reply_text(("\n\n".join(parts) + "\n\nتفاصيل مسابقة معينة: /stats رقمها")[:4000])
+
+
+@owner_only
 async def cmd_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
     rows = []
     for cid, c in DB["contests"].items():
         if c["status"] == "open":
+            if c.get("mode") == "tiers":
+                rows.append(f"#{cid} — {c['prize']}\nالمشاركين: {len(c['entries'])} — الجوايز المفتوحة: "
+                            f"{tiers_unlocked(c)} من {c['max_winners']}\nينتهي: {fmt_time(c['end_ts'])}")
+                continue
             need = c.get("min_refs", MIN_REFS)
             ok = sum(1 for e in c["entries"].values() if len(e["refs"]) >= need)
             rows.append(
@@ -516,6 +767,40 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("اتلغى.")
         return
 
+    if st["step"] == "t_prize":
+        st["prize"] = txt
+        st["step"] = "t_unit"
+        await update.message.reply_text("كل كام مشارك = جايزة؟ ابعت رقم (مثلاً 1000)")
+        return
+
+    if st["step"] == "t_unit":
+        n = parse_number(txt)
+        if not n or n < 1 or n > 1000000:
+            await update.message.reply_text("ابعت رقم صح (مثلاً 1000).")
+            return
+        st["unit"] = int(n)
+        st["step"] = "t_max"
+        await update.message.reply_text("أقصى عدد جوايز؟ ابعت رقم (مثلاً 5)")
+        return
+
+    if st["step"] == "t_max":
+        n = parse_number(txt)
+        if not n or n < 1 or n > 50:
+            await update.message.reply_text("ابعت رقم من 1 لـ 50.")
+            return
+        st["max_winners"] = int(n)
+        st["winners"] = int(n)
+        st["step"] = "t_guar"
+        await update.message.reply_text(
+            "لو المشاركين ماوصلوش للحد الأدنى للجايزة الأولى، تضمن جايزة واحدة على الأقل؟ ابعت: نعم أو لا")
+        return
+
+    if st["step"] == "t_guar":
+        st["guarantee"] = txt in ("نعم", "ايوه", "أيوه", "yes", "y")
+        st["step"] = "hours"
+        await update.message.reply_text("المسابقة تفضل مفتوحة كام ساعة؟ ابعت رقم (مثلاً 168 يعني 7 أيام)")
+        return
+
     if st["step"] == "prize":
         st["prize"] = txt
         st["step"] = "winners"
@@ -568,6 +853,11 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not c or str(user.id) not in c["entries"]:
             await context.bot.send_message(user.id, "إنت مش مسجل في المسابقة دي.")
             return
+        if c.get("mode") == "tiers":
+            await context.bot.send_message(
+                user.id, "إنت مشارك ✅\n\n" + tiers_status(c, user.id) + "\n\nلينكك:\n" + personal_link(context, rest, user.id),
+                disable_web_page_preview=True)
+            return
         await context.bot.send_message(
             user.id,
             status_text(c, user.id) + "\n\nلينكك:\n" + personal_link(context, rest, user.id),
@@ -598,6 +888,9 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "entries": {},
             "chan_msg": None,
         }
+        if st.get("mode") == "tiers":
+            c.update(mode="tiers", unit=st["unit"], max_winners=st["max_winners"],
+                     guarantee=st.get("guarantee", False), winners=st["max_winners"], min_refs=0)
         DB["contests"][str(cid)] = c
         try:
             await post_contest(context.bot, cid)
@@ -634,6 +927,8 @@ def main():
     app.job_queue.run_repeating(check_job, interval=30, first=10)
     app.add_handler(CommandHandler("start", on_start))
     app.add_handler(CommandHandler("new", cmd_new))
+    app.add_handler(CommandHandler("newtiers", cmd_newtiers))
+    app.add_handler(CommandHandler("stats", cmd_stats))
     app.add_handler(CommandHandler("list", cmd_list))
     app.add_handler(CommandHandler("end", cmd_end))
     app.add_handler(CommandHandler("repost", cmd_repost))
