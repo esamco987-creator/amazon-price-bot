@@ -20,7 +20,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 logging.getLogger("telethon").setLevel(logging.WARNING)
 log = logging.getLogger("gold_news")
 
-VERSION = "news-v1"
+VERSION = "news-v4"
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB = os.path.join(BASE, "bot_data.db")
 TOKEN = os.environ.get("GOLD_BOT_TOKEN", "")
@@ -43,6 +43,11 @@ KEYWORDS = [
 PROMO_WORDS = ["اشترك", "اشتراك", "انضم", "قناتنا", "قناة", "تابعنا", "تابعونا", "للاشتراك", "إعلان", "اعلان",
                "للإعلان", "للاعلان", "جروب", "واتساب", "whatsapp", "instagram", "facebook", "تيليجرام", "تليجرام",
                "telegram", "رابط", "لينك", "شارك الخبر", "ترويج"]
+ENGAGE_WORDS = ["لايك", "لايكات", "تفاعل", "ساهم", "مشاركتك", "شارك", "شيّر", "شير", "فعل الاشعارات", "فعّل", "ادعمنا",
+                "اضغط", "حمل التطبيق", "حمّل", "سجل الان", "ريأكشن", "رياكشن", "like", "subscribe", "share"]
+NEWS_VERBS = ["ارتفع", "صعد", "انخفض", "تراجع", "هبط", "استقر", "قرر", "اعلن", "أعلن", "يقرر", "يعلن", "تثبيت", "رفع",
+              "خفض", "يرفع", "يخفض", "سجل", "بلغ", "توقعات", "يتوقع", "تحذير", "قفز", "ينتظر", "يترقب", "تقرير", "بيانات",
+              "اجتماع", "قرار", "يصعد", "يهبط"]
 URL_RE = re.compile(r"(https?://\S+|www\.\S+|t\.me/\S+|\b\S+\.(?:com|net|org|me|io)\b\S*)", re.I)
 USER_RE = re.compile(r"@\w+")
 PHONE_RE = re.compile(r"\+?\d[\d\s\-]{8,}\d")
@@ -180,10 +185,33 @@ def is_dup(db, text):
     return False, h
 
 
+PROMO = os.environ.get("GOLD_PROMO", "1") != "0"
+PROMO_LINK = "https://t.me/PromoCodeOnlain"
+_me = {}
+
+
+def bot_username():
+    if not _me.get("u"):
+        try:
+            r = requests.get(f"https://api.telegram.org/bot{TOKEN}/getMe", timeout=15)
+            _me["u"] = r.json()["result"]["username"]
+        except Exception:
+            _me["u"] = os.environ.get("GOLD_BOT_USERNAME", "GoldDollarEgy_bot")
+    return _me["u"]
+
+
+def channel_kb():
+    """نفس أزرار بوستات القناة: البوت + قناة العروض."""
+    rows = [[{"text": "🤖 اسأل البوت (سعر دلوقتي وحاسبة)", "url": f"https://t.me/{bot_username()}"}]]
+    if PROMO:
+        rows.append([{"text": "🔥 قناة عروض وخصومات أمازون", "url": PROMO_LINK}])
+    return {"inline_keyboard": rows}
+
+
 def send(text):
     r = requests.post(f"https://api.telegram.org/bot{TOKEN}/sendMessage",
                       json={"chat_id": CHANNEL, "text": text, "parse_mode": "HTML",
-                            "disable_web_page_preview": True}, timeout=30)
+                            "disable_web_page_preview": True, "reply_markup": channel_kb()}, timeout=30)
     return r.status_code == 200, (r.text[:200] if r.status_code != 200 else "")
 
 
@@ -217,8 +245,17 @@ def handle_text(db, src, msg_id, raw):
     """بيرجع سبب التجاهل أو None لو اتحط في الطابور."""
     if not raw or len(raw) < 25:
         return "قصير"
-    if FILTER_ON and not relevant(raw):
+    n = norm(raw)
+    if any(norm(w) in n for w in ENGAGE_WORDS):
+        return "بوست ترويجي (لايك/شارك/تفاعل)"
+    cleaned = clean_lines(raw)
+    if len(cleaned) < 25:
+        return "فاضي بعد التنضيف"
+    if FILTER_ON and not relevant(cleaned):
         return "مش متعلق بالذهب والعملات"
+    nc = norm(cleaned)
+    if FILTER_ON and not (re.search(r"\d", nc) or any(norm(v) in nc for v in NEWS_VERBS)):
+        return "مفيش خبر فعلي (مجرد كلام عام)"
     if SKIP_PRICES and is_price_list(raw):
         return "قايمة أسعار (البوت بينشر الأسعار بنفسه)"
     msg = rewrite(raw)
