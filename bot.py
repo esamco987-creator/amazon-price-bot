@@ -5,6 +5,10 @@ import time
 import asyncio
 import logging
 import threading
+import io
+import csv
+import sqlite3
+import datetime as _dt
 from collections import Counter
 from urllib.parse import urlparse
 
@@ -514,6 +518,7 @@ async def core_track(bot, chat_id, user, text, user_data):
 
     ph.record(prod["asin"], prod["price"])
     ph.log_search(chat_id, prod["asin"], prod["title"])
+    plog(chat_id, prod)
 
     item = next((p for p in items if p["asin"] == prod["asin"] and p["host"] == prod["host"]), None)
     if item is None:
@@ -619,6 +624,10 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         await safe_answer(q, "بفحص الأسعار... ثواني")
         await check_all(bot, [chat], always_report=True)
+        return
+
+    if act == "pg" and len(parts) == 3:
+        await products_page(q, context, parts)
         return
 
     p = find_item(chat, parts[1]) if len(parts) > 1 else None
@@ -730,6 +739,179 @@ async def stats_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         for i, (asin, n) in enumerate(cnt.most_common(5), 1):
             lines.append(f"{i}. {titles[asin][:50]} — {n} شخص")
     await update.message.reply_text("\n".join(lines)[:4000])
+
+
+# ---------------------------------------------------------------- سجل المنتجات (للمالك: /products و /export)
+PLOG_DB = os.path.join(BASE, "bot_data.db")
+_CAIRO = _dt.timezone(_dt.timedelta(hours=2))
+PAGE_SIZE = 12
+
+
+def _pcon():
+    c = sqlite3.connect(PLOG_DB, timeout=20)
+    c.execute("""CREATE TABLE IF NOT EXISTS product_log(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, chat_id TEXT, asin TEXT, host TEXT, title TEXT, price REAL)""")
+    c.execute("CREATE INDEX IF NOT EXISTS ix_product_log_asin ON product_log(asin)")
+    return c
+
+
+def plog(chat_id, prod):
+    """بيسجل كل منتج حد بعته للبوت (بيتنادى بعد قراءة المنتج بنجاح)."""
+    try:
+        c = _pcon()
+        c.execute("INSERT INTO product_log(ts,chat_id,asin,host,title,price) VALUES(?,?,?,?,?,?)",
+                  (time.time(), str(chat_id), prod["asin"], prod.get("host") or "www.amazon.eg",
+                   prod.get("title") or "", prod.get("price")))
+        c.commit()
+        c.close()
+    except Exception as e:
+        log.warning("product log failed: %s", type(e).__name__)
+
+
+def _to_ts(v):
+    if isinstance(v, (int, float)):
+        return float(v)
+    try:
+        return _dt.datetime.fromisoformat(str(v)).replace(tzinfo=_CAIRO).timestamp()
+    except Exception:
+        return 0.0
+
+
+def seed_product_log():
+    """أول مرة: بيجيب اللي كان متسجل قبل كده (جدول البحث القديم + المنتجات المتتبعة حالياً)."""
+    try:
+        c = _pcon()
+        if c.execute("SELECT COUNT(*) FROM product_log").fetchone()[0] > 0:
+            c.close()
+            return
+        n = 0
+        tables = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+        for t in tables:
+            if "search" not in t.lower() or t == "product_log":
+                continue
+            cols = [r[1] for r in c.execute(f'PRAGMA table_info("{t}")')]
+            low = [x.lower() for x in cols]
+            def pick(*keys):
+                for k in keys:
+                    for i, x in enumerate(low):
+                        if k in x:
+                            return cols[i]
+                return None
+            a, ti = pick("asin"), pick("title")
+            ch, ts = pick("chat", "user"), pick("ts", "time", "date", "created", "at")
+            if not a:
+                continue
+            sel = ", ".join(f'"{x}"' if x else "NULL" for x in (ts, ch, a, ti))
+            for row in c.execute(f'SELECT {sel} FROM "{t}"').fetchall():
+                c.execute("INSERT INTO product_log(ts,chat_id,asin,host,title,price) VALUES(?,?,?,?,?,NULL)",
+                          (_to_ts(row[0]), str(row[1] or ""), row[2], "www.amazon.eg", row[3] or ""))
+                n += 1
+        if n == 0:  # مفيش سجل قديم: ناخد المنتجات المتتبعة حالياً (من غير وقت)
+            for chat, lst in tracked.items():
+                for p in lst:
+                    c.execute("INSERT INTO product_log(ts,chat_id,asin,host,title,price) VALUES(0,?,?,?,?,?)",
+                              (chat, p["asin"], p.get("host", "www.amazon.eg"), p.get("title", ""), p.get("last")))
+        c.commit()
+        c.close()
+    except Exception as e:
+        log.warning("seed product log failed: %s", type(e).__name__)
+
+
+def _rows(days):
+    since = (time.time() - days * 86400) if days else -1
+    c = _pcon()
+    rows = c.execute("""
+        SELECT p.asin, MAX(p.ts) AS last_ts, MIN(p.ts) AS first_ts, COUNT(*) AS n, COUNT(DISTINCT p.chat_id) AS u,
+               (SELECT title FROM product_log q WHERE q.asin=p.asin AND q.title<>'' ORDER BY q.ts DESC, q.id DESC LIMIT 1),
+               (SELECT price FROM product_log q WHERE q.asin=p.asin AND q.price IS NOT NULL ORDER BY q.ts DESC, q.id DESC LIMIT 1),
+               (SELECT host FROM product_log q WHERE q.asin=p.asin ORDER BY q.ts DESC, q.id DESC LIMIT 1)
+        FROM product_log p WHERE p.ts>=? GROUP BY p.asin ORDER BY last_ts DESC""", (since,)).fetchall()
+    total = c.execute("SELECT COUNT(*) FROM product_log WHERE ts>=?", (since,)).fetchone()[0]
+    c.close()
+    return rows, total
+
+
+def _when(ts):
+    if not ts:
+        return "قبل بدء التسجيل"
+    return _dt.datetime.fromtimestamp(ts, _CAIRO).strftime("%d/%m %H:%M")
+
+
+def products_view(page, days):
+    rows, total = _rows(days)
+    if not rows:
+        return "لسه مفيش منتجات اتسجلت" + (f" في آخر {days} يوم." if days else "."), None
+    pages = max(1, (len(rows) + PAGE_SIZE - 1) // PAGE_SIZE)
+    page = min(max(page, 0), pages - 1)
+    span = f"آخر {days} يوم" if days else "من البداية"
+    lines = [f"📦 المنتجات اللي الناس بعتتها ({span})",
+             f"{len(rows):,} منتج مختلف — {total:,} طلب", ""]
+    for i, r in enumerate(rows[page * PAGE_SIZE:(page + 1) * PAGE_SIZE], page * PAGE_SIZE + 1):
+        asin, last_ts, first_ts, n, u, title, price, host = r
+        pr = f" | 💰 {pb.fmt(price)}" if price else ""
+        lines.append(f"{i}. {(title or asin)[:55]}\n   🔁 {n} مرة | 👤 {u} شخص | آخر مرة: {_when(last_ts)}{pr}\n   {asin}")
+    kb = None
+    if pages > 1:
+        d = int(days or 0)
+        nav = []
+        if page > 0:
+            nav.append(Btn("⬅️ السابق", callback_data=f"pg:{page - 1}:{d}"))
+        nav.append(Btn(f"{page + 1}/{pages}", callback_data="pg:noop:0"))
+        if page < pages - 1:
+            nav.append(Btn("التالي ➡️", callback_data=f"pg:{page + 1}:{d}"))
+        kb = Kb([nav])
+    return "\n".join(lines)[:4000], kb
+
+
+def _owner_ok(update):
+    return OWNER_ID and update.effective_user and update.effective_user.id == OWNER_ID
+
+
+def _days_arg(context):
+    try:
+        v = int((context.args[0] if context.args else "0").translate(AR_DIGITS))
+        return max(0, v)
+    except ValueError:
+        return 0
+
+
+async def products_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not _owner_ok(update):
+        return
+    text, kb = await asyncio.to_thread(products_view, 0, _days_arg(context))
+    await update.message.reply_text(text, reply_markup=kb)
+
+
+async def export_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not _owner_ok(update):
+        return
+    rows, total = await asyncio.to_thread(_rows, _days_arg(context))
+    if not rows:
+        await update.message.reply_text("لسه مفيش منتجات اتسجلت.")
+        return
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["ASIN", "اسم المنتج", "عدد الطلبات", "أشخاص مختلفين", "أول مرة", "آخر مرة", "آخر سعر", "لينك"])
+    for asin, last_ts, first_ts, n, u, title, price, host in rows:
+        w.writerow([asin, title or "", n, u, _when(first_ts), _when(last_ts), price or "",
+                    link_for({"host": host or "www.amazon.eg", "asin": asin})])
+    data = ("﻿" + buf.getvalue()).encode("utf-8")  # BOM عشان إكسيل يقرا العربي صح
+    await update.message.reply_document(document=data, filename="products.csv",
+                                        caption=f"📦 {len(rows):,} منتج مختلف — {total:,} طلب")
+
+
+async def products_page(q, context, parts):
+    if q.from_user.id != OWNER_ID:
+        await safe_answer(q)
+        return
+    await safe_answer(q)
+    if parts[1] == "noop":
+        return
+    text, kb = await asyncio.to_thread(products_view, int(parts[1]), int(parts[2]))
+    try:
+        await q.edit_message_text(text, reply_markup=kb)
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------- price checks
@@ -870,6 +1052,7 @@ def main():
     if os.environ.get("PORT"):
         threading.Thread(target=run_server, daemon=True).start()
     ph.init()
+    seed_product_log()
     for lst in tracked.values():  # نبدأ تاريخ الأسعار من آخر سعر معروف لكل منتج متتبَّع
         for p in lst:
             ph.record(p["asin"], p.get("last"))
@@ -892,6 +1075,8 @@ def main():
     app.add_handler(CommandHandler("remove", remove))
     app.add_handler(CommandHandler("check", check))
     app.add_handler(CommandHandler("stats", stats_cmd))
+    app.add_handler(CommandHandler("products", products_cmd))
+    app.add_handler(CommandHandler("export", export_cmd))
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.add_error_handler(on_error)
