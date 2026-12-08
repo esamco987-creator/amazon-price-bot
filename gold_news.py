@@ -1,10 +1,10 @@
 """بوت أخبار قناة الذهب: بيراقب قنوات تانية وينشر الأخبار في قناة الذهب بصياغة مختلفة.
 
-- بيستخدم نسخة من جلسة Telethon (goldnews.session) عشان ما يتعارضش مع باقي البوتات.
+- بيقرأ القنوات من صفحاتها العامة على الويب (t.me/s/القناة) بالاتصال العادي، من غير Telethon ولا جلسة.
 - بيختار الأخبار المتعلقة بالذهب والفضة والعملات والاقتصاد بس (GOLDNEWS_FILTER=off لإلغاء الفلترة).
 - بيشيل اللينكات واليوزرات والإعلانات، ويعيد ترتيب الخبر بشكل جديد، وبيمنع تكرار نفس الخبر.
 - بينشر خبر كل GOLDNEWS_GAP_MIN دقيقة (افتراضي 10)، وساعات الراحة افتراضي 2-7 الصبح بتوقيت القاهرة.
-المطلوب في env.sh: API_ID, API_HASH, GOLD_BOT_TOKEN (والبوت أدمن في قناة الذهب)
+المطلوب في env.sh: GOLD_BOT_TOKEN (والبوت أدمن في قناة الذهب)
 اختياري: GOLD_CHANNEL, GOLDNEWS_SOURCES, GOLDNEWS_GAP_MIN, GOLDNEWS_QUIET, GOLDNEWS_FILTER, GOLDNEWS_MAX_AGE_H
 """
 import os, re, time, random, sqlite3, asyncio, logging, datetime, html, hashlib
@@ -20,7 +20,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 logging.getLogger("telethon").setLevel(logging.WARNING)
 log = logging.getLogger("gold_news")
 
-VERSION = "news-v4"
+VERSION = "news-v5-web"
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB = os.path.join(BASE, "bot_data.db")
 TOKEN = os.environ.get("GOLD_BOT_TOKEN", "")
@@ -270,32 +270,86 @@ def handle_text(db, src, msg_id, raw):
     return None
 
 
+WEB_UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"}
+POLL_SEC = int(os.environ.get("GOLDNEWS_POLL_SEC", "60"))
+POST_RE = re.compile(r'data-post="([^"/]+)/(\d+)"')
+TEXT_RE = re.compile(r'<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>', re.S)
+
+
+def html_to_text(frag):
+    t = re.sub(r"<a [^>]*>.*?</a>", "", frag, flags=re.S)  # نص اللينكات غالباً ترويج
+    t = re.sub(r"<br\s*/?>", "\n", t)
+    t = re.sub(r"<[^>]+>", "", t)
+    return html.unescape(t).strip()
+
+
+def parse_channel_page(page):
+    """بيرجع [(msg_id, text)] من صفحة t.me/s/القناة (الأقدم الأول)."""
+    out = []
+    parts = page.split("tgme_widget_message_wrap")[1:]
+    for part in parts:
+        m = POST_RE.search(part)
+        if not m:
+            continue
+        tm = TEXT_RE.search(part)
+        out.append((int(m.group(2)), html_to_text(tm.group(1)) if tm else ""))
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+def fetch_channel(src):
+    r = requests.get(f"https://t.me/s/{src}", headers=WEB_UA, timeout=30)
+    r.raise_for_status()
+    return parse_channel_page(r.text)
+
+
+def get_last(db, src):
+    row = db.execute("SELECT last_id FROM gold_news_seen WHERE src=?", (src,)).fetchone()
+    return row[0] if row else None
+
+
+def set_last(db, src, mid):
+    db.execute("INSERT OR REPLACE INTO gold_news_seen(src,last_id) VALUES(?,?)", (src, mid))
+    db.commit()
+
+
+async def poller(db):
+    first = True
+    while True:
+        for src in SOURCES:
+            try:
+                msgs = await asyncio.to_thread(fetch_channel, src)
+            except Exception as e:
+                log.warning("fetch %s failed: %s", src, type(e).__name__)
+                continue
+            if not msgs:
+                continue
+            last = get_last(db, src)
+            top = msgs[-1][0]
+            if last is None:  # أول تشغيل: نبدأ من آخر رسالة بدون ما نغرق القناة بأخبار قديمة
+                set_last(db, src, top)
+                log.info("%s: start from msg %s", src, top)
+                continue
+            for mid, txt in msgs:
+                if mid <= last:
+                    continue
+                why = handle_text(db, src, mid, txt)
+                log.info("%s msg %s: %s", src, mid, why or "queued")
+            if top > last:
+                set_last(db, src, top)
+        await asyncio.sleep(POLL_SEC)
+
+
 async def main():
     if not TOKEN:
         print("ناقص GOLD_BOT_TOKEN في ~/env.sh")
         return
-    api_id, api_hash = int(os.environ["API_ID"]), os.environ["API_HASH"]
-    client = TelegramClient(os.path.join(BASE, "goldnews"), api_id, api_hash,
-                            connection_retries=-1, retry_delay=5, auto_reconnect=True)
-    await client.start()
     db = con()
-    ents = []
-    for s in SOURCES:
-        try:
-            ents.append(await client.get_entity(s))
-        except Exception as e:
-            log.warning("source %s not found (%s)", s, type(e).__name__)
-    log.info("gold news %s on: sources=%s gap=%smin quiet=%s filter=%s", VERSION, SOURCES, GAP / 60, QUIET, FILTER_ON)
-
-    @client.on(events.NewMessage(chats=ents))
-    async def on_msg(ev):
-        m = ev.message
-        src = getattr(ev.chat, "username", "") or str(ev.chat_id)
-        why = handle_text(db, src, m.id, m.message or "")
-        log.info("%s msg %s: %s", src, m.id, why or "queued")
-
-    asyncio.create_task(worker(db))
-    await client.run_until_disconnected()
+    db.execute("CREATE TABLE IF NOT EXISTS gold_news_seen(src TEXT PRIMARY KEY, last_id INTEGER)")
+    db.commit()
+    log.info("gold news %s on: sources=%s gap=%smin quiet=%s filter=%s poll=%ss",
+             VERSION, SOURCES, GAP / 60, QUIET, FILTER_ON, POLL_SEC)
+    await asyncio.gather(worker(db), poller(db))
 
 
 if __name__ == "__main__":
