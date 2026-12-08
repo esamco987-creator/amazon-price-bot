@@ -1400,19 +1400,22 @@ async def on_error(update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def post_init(app):
-    me = await app.bot.get_me()
-    app.bot_data["username"] = me.username
+    for _ in range(30):  # النت ممكن يقطع وقت التشغيل: نحاول تاني بدل ما البوت يقع
+        try:
+            me = await app.bot.get_me()
+            app.bot_data["username"] = me.username
+            return
+        except Exception as e:
+            log.warning("get_me failed (%s), retry in 10s", type(e).__name__)
+            await asyncio.sleep(10)
+    raise RuntimeError("get_me failed")
 
 
-def main():
-    if not TOKEN or not OWNER_ID:
-        print("لازم تعمل export لـ CONTEST_BOT_TOKEN و OWNER_ID الأول.")
-        return
-    asyncio.set_event_loop(asyncio.new_event_loop())
-    app = Application.builder().token(TOKEN).post_init(post_init).build()
+def build_app():
+    app = (Application.builder().token(TOKEN).post_init(post_init)
+           .connect_timeout(30).read_timeout(40).write_timeout(40).pool_timeout(30).build())
     if app.job_queue is None:
-        print("job-queue مش متثبتة. نفّذ: pip install 'python-telegram-bot[job-queue]'")
-        return
+        return app
     app.job_queue.run_repeating(check_job, interval=30, first=10)
     app.add_handler(CommandHandler("start", on_start))
     app.add_handler(CommandHandler("new", cmd_new))
@@ -1430,8 +1433,28 @@ def main():
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.add_error_handler(on_error)
-    print("Contest bot is running...")
-    app.run_polling()
+    return app
+
+
+def main():
+    if not TOKEN or not OWNER_ID:
+        print("لازم تعمل export لـ CONTEST_BOT_TOKEN و OWNER_ID الأول.")
+        return
+    while True:  # لو النت قطع أو حصل خطأ: يستنى ويرجع يشتغل لوحده
+        try:
+            asyncio.set_event_loop(asyncio.new_event_loop())
+            app = build_app()
+            if app.job_queue is None:
+                print("job-queue مش متثبتة. نفّذ: pip install 'python-telegram-bot[job-queue]'")
+                return
+            print("Contest bot is running...")
+            app.run_polling(bootstrap_retries=-1)
+            return
+        except KeyboardInterrupt:
+            return
+        except Exception as e:
+            log.warning("contest bot stopped (%s). restart in 20s", type(e).__name__)
+            time.sleep(20)
 
 
 if __name__ == "__main__":
