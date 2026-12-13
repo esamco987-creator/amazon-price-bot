@@ -12,11 +12,13 @@
   export GOLD_ALERT_USD=0.25       تنبيه لو الدولار اتحرك كده جنيه
   export GOLD_REQUIRE_SUB=1        (0 يلغي شرط الاشتراك في القناة)
   export GOLD_PROMO=1              (0 يشيل سطر قناة العروض من الملخصات)
+  export GOLD_CARD=1               (0 ينزّل البوست نص بس من غير صورة البطاقة)
 
 أوامر للتجربة:
-  python gold_bot.py --test      يطبع الرسالة من غير ما يبعت
+  python gold_bot.py --test      يطبع الرسالة ويحفظ معاينة البطاقة gold_card_preview.jpg من غير ما يبعت
   python gold_bot.py --assets    يطبع كل الأصول المتاحة في الفيد
 """
+import io
 import os
 import sys
 import json
@@ -25,10 +27,11 @@ import threading
 import sqlite3
 import traceback
 from datetime import datetime
+from statistics import median
 
 import requests
 
-VERSION = "v8-raw"
+VERSION = "v9-card"
 TOKEN = os.environ.get("GOLD_BOT_TOKEN", "")
 CHANNEL = os.environ.get("GOLD_CHANNEL", "@GoldDollaregypt")
 SLOTS = sorted({int(x) for x in os.environ.get("GOLD_SLOTS", "9,13,18,22").replace(" ", "").split(",") if x.isdigit()})
@@ -36,6 +39,7 @@ CHECK_MIN = float(os.environ.get("GOLD_CHECK_MIN", "15"))
 ALERT_GOLD = float(os.environ.get("GOLD_ALERT_GOLD", "50"))
 ALERT_USD = float(os.environ.get("GOLD_ALERT_USD", "0.25"))
 PROMO = os.environ.get("GOLD_PROMO", "1") != "0"
+CARD = os.environ.get("GOLD_CARD", "1") != "0"
 REQUIRE_SUB = os.environ.get("GOLD_REQUIRE_SUB", "1") != "0"
 try:
     OWNER_ID = int(os.environ.get("OWNER_ID", "0") or 0)
@@ -88,27 +92,67 @@ def best(asset, side):
     return b.get("value"), (b.get("sellerAr") or b.get("seller") or "")
 
 
+def quote(asset, prefer_isagha=False, median_banks=False):
+    """سعر شراء/بيع منطقي: الشراء (المحل/البنك يشتري منك) أقل من البيع (يبيع لك).
+
+    قبل كده كنا بناخد directions.buy وdirections.sell، ودول في فيد Daleelak
+    من منظور العميل وأحسن قيمة من محلات مختلفة، فطلع الشراء أعلى من البيع
+    وفرق 2.6 جنيه. دلوقتي: الذهب من مصدر واحد ثابت (آي صاغة لو متاحة)،
+    والعملات بمتوسط أسعار البنوك (median)، فالأرقام تبقى زي السوق.
+    """
+    sellers = []
+    for x in (asset or {}).get("sellers") or []:
+        try:
+            b, sl = float(x["buy"]), float(x["sell"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if 0 < b < sl:
+            sellers.append((b, sl, x.get("sellerAr") or x.get("seller") or ""))
+    if median_banks and len(sellers) >= 5:
+        return round(median([b for b, _, _ in sellers]), 2), round(median([sl for _, sl, _ in sellers]), 2), "متوسط البنوك"
+    if sellers:
+        if prefer_isagha:
+            for b, sl, name in sellers:
+                if "isagha" in name.lower() or "صاغة" in name:
+                    return b, sl, name
+        target = median([sl for _, sl, _ in sellers])
+        b, sl, name = min(sellers, key=lambda x: abs(x[1] - target))
+        return b, sl, name
+    # احتياطي: directions من منظور العميل، فنعكسها لمعنى السوق
+    buy = best(asset, "sell")[0]
+    sell = best(asset, "buy")[0]
+    return buy, sell, ""
+
+
 def get_prices():
     assets = fetch_feed()
     out = {}
     for aid, label in GOLD:
         a = assets.get(aid)
         if a:
-            out[aid] = {"label": label, "buy": best(a, "buy")[0], "sell": best(a, "sell")[0]}
+            b, sl, src = quote(a, prefer_isagha=True)
+            x = {"label": label, "buy": b, "sell": sl, "src": src}
+            if aid == "GOLD21K-EGP":
+                x["ounce"] = (a.get("global") or {}).get("value")
+                series = a.get("series") or []
+                if len(series) >= 2:
+                    x["prev_sell"] = series[-2].get("sellLo")
+            out[aid] = x
     for aid, label, emoji, _ in CURRENCIES:
         a = assets.get(aid)
         if a:
-            bv, bb = best(a, "buy")
-            sv, sb = best(a, "sell")
-            out[aid] = {"label": label, "emoji": emoji, "buy": bv, "buy_by": bb, "sell": sv, "sell_by": sb}
+            b, sl, src = quote(a, median_banks=True)
+            out[aid] = {"label": label, "emoji": emoji, "buy": b, "sell": sl, "src": src}
     for aid, label in SILVER:
         a = assets.get(aid)
         if a:
-            out[aid] = {"label": label, "buy": best(a, "buy")[0], "sell": best(a, "sell")[0], "silver": True}
+            b, sl, src = quote(a)
+            out[aid] = {"label": label, "buy": b, "sell": sl, "src": src, "silver": True}
     for aid, label, _ in EXTRA:
         a = assets.get(aid)
         if a:
-            out[aid] = {"label": label, "buy": best(a, "buy")[0], "sell": best(a, "sell")[0], "extra": True}
+            b, sl, src = quote(a, median_banks=True)
+            out[aid] = {"label": label, "buy": b, "sell": sl, "src": src, "extra": True}
     return out
 
 
@@ -137,15 +181,13 @@ def gold_lines(p):
         x = p.get(aid)
         if not x or x["buy"] is None:
             continue
-        s = f"{x['label']} ← {fmt(x['buy'])} جنيه"
-        if x.get("sell") is not None and aid != "GOLD24K-EGP":
-            s += f" (شراء) / {fmt(x['sell'])} (بيع)"
+        s = f"{x['label']} ← شراء {fmt(x['buy'])} / بيع {fmt(x['sell'])} جنيه"
         rows.append(s)
     return rows
 
 
 def silver_lines(p):
-    return [f"{x['label']}: {fmt(x['buy'])} جنيه" + (f" (شراء) / {fmt(x['sell'])} (بيع)" if x.get("sell") is not None else "")
+    return [f"{x['label']}: شراء {fmt(x['buy'])} / بيع {fmt(x['sell'])} جنيه"
             for x in p.values() if x.get("silver") and x["buy"] is not None]
 
 
@@ -172,12 +214,12 @@ def build_message(p, title="📅 أسعار النهاردة"):
         rows += ["🥇 الذهب (بدون مصنعية):"] + g
     b21, s21 = _v(p, "GOLD21K-EGP"), _v(p, "GOLD21K-EGP", "sell")
     if b21 is not None and s21 is not None:
-        rows += ["", f"🔹 فرق البيع والشراء لعيار 21 ← {fmt(abs(float(b21) - float(s21)))} جنيه"]
+        rows += ["", f"🔹 فرق البيع والشراء لعيار 21 ← {fmt(float(s21) - float(b21))} جنيه"]
     sv = []
     if _v(p, "SILVER999-EGP") is not None:
-        sv.append(f"🥈 فضة ← {fmt(_v(p, 'SILVER999-EGP'))} جنيه")
+        sv.append(f"🥈 فضة عيار 999 ← شراء {fmt(_v(p, 'SILVER999-EGP'))} / بيع {fmt(_v(p, 'SILVER999-EGP', 'sell'))} جنيه")
     if _v(p, "SILVERPOUND-EGP") is not None:
-        sv.append(f"🥈 جنيه الفضة ← {fmt(_v(p, 'SILVERPOUND-EGP'))} جنيه")
+        sv.append(f"🥈 جنيه الفضة ← شراء {fmt(_v(p, 'SILVERPOUND-EGP'))} / بيع {fmt(_v(p, 'SILVERPOUND-EGP', 'sell'))} جنيه")
     if sv:
         rows += [""] + sv
     c = currency_lines(p, {"USD-EGP", "EUR-EGP", "SAR-EGP"})
@@ -187,6 +229,158 @@ def build_message(p, title="📅 أسعار النهاردة"):
     if PROMO:
         rows += ["", f"🔥 عروض أمازون كل يوم: {PROMO_LINK}"]
     return "\n".join(rows)
+
+
+# ---------------------------------------------------------------- بطاقة الصورة
+_FONT_DIR = os.path.join(BASE, "fonts")
+_FONT_FILE = os.path.join(_FONT_DIR, "Tajawal-Bold.ttf")
+_FONT_URLS = ["https://github.com/google/fonts/raw/main/ofl/tajawal/Tajawal-Bold.ttf",
+              "https://raw.githubusercontent.com/google/fonts/main/ofl/tajawal/Tajawal-Bold.ttf"]
+_FALLBACK_FONTS = ["/system/fonts/NotoNaskhArabic-Bold.ttf", "/system/fonts/NotoSansArabic-Bold.ttf",
+                   "/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf",
+                   "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
+_font_path = {"p": None}
+
+
+def _ensure_font():
+    if _font_path["p"]:
+        return _font_path["p"]
+    if os.path.exists(_FONT_FILE) and os.path.getsize(_FONT_FILE) > 10000:
+        _font_path["p"] = _FONT_FILE
+        return _FONT_FILE
+    try:
+        os.makedirs(_FONT_DIR, exist_ok=True)
+        for u in _FONT_URLS:
+            try:
+                r = requests.get(u, timeout=40)
+                if r.status_code == 200 and len(r.content) > 10000:
+                    with open(_FONT_FILE, "wb") as f:
+                        f.write(r.content)
+                    _font_path["p"] = _FONT_FILE
+                    return _FONT_FILE
+            except Exception:
+                pass
+    except Exception:
+        pass
+    for fp in _FALLBACK_FONTS:
+        if os.path.exists(fp):
+            _font_path["p"] = fp
+            return fp
+    return None
+
+
+def make_card(p, title=""):
+    """بطاقة أسعار صورة 1080x1080 غامقة وذهبية. ترجع JPEG بايتات أو None لو أي حاجة ناقصة."""
+    try:
+        from PIL import Image, ImageDraw, ImageFilter, ImageFont
+        try:
+            import arabic_reshaper
+            from bidi.algorithm import get_display
+        except Exception:
+            arabic_reshaper = get_display = None
+        try:
+            from PIL import features as _features
+            has_raqm = bool(_features.check("raqm"))
+        except Exception:
+            has_raqm = False
+        manual = (not has_raqm) and bool(arabic_reshaper and get_display)
+        font_file = _ensure_font()
+        if not font_file:
+            return None
+
+        def F(size):
+            if manual:
+                return ImageFont.truetype(font_file, size, layout_engine=ImageFont.Layout.BASIC)
+            return ImageFont.truetype(font_file, size)
+
+        def shape(t):
+            return get_display(arabic_reshaper.reshape(t)) if manual else t
+
+        W = H = 1080
+        BG, GOLD_C, WHITE, GRAY, LINE = (13, 15, 14), (222, 184, 92), (245, 242, 235), (165, 165, 158), (70, 66, 55)
+        SILVER_C = (205, 220, 235)
+        img = Image.new("RGB", (W, H), BG)
+        glow = Image.new("RGB", (W, H), (0, 0, 0))
+        ImageDraw.Draw(glow).ellipse([90, -160, 990, 740], fill=(52, 40, 14))
+        img = Image.blend(img, Image.blend(img, glow.filter(ImageFilter.GaussianBlur(160)), 0.85), 0.9)
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle([28, 28, W - 28, H - 28], radius=36, outline=(122, 96, 46), width=2)
+        R, L = W - 64, 64
+
+        def ar(xy, text, size, fill, anchor="rm"):
+            d.text(xy, shape(text), font=F(size), fill=fill, anchor=anchor)
+
+        def num(xy, text, size, fill, anchor="mm"):
+            d.text(xy, text, font=F(size), fill=fill, anchor=anchor)
+
+        def money(v):
+            v = float(v)
+            return f"{v:,.0f}" if v >= 1000 or v == int(v) else f"{v:,.2f}"
+
+        def line(y):
+            d.line([L, y, R, y], fill=LINE, width=2)
+
+        g21 = p.get("GOLD21K-EGP") or {}
+        usd = p.get("USD-EGP") or {}
+        if g21.get("sell") is None or usd.get("sell") is None:
+            return None
+
+        ar((R, 92), "الذهب والدولار", 54, GOLD_C)
+        ar((L, 92), now_ar(), 29, GRAY, anchor="lm")
+        line(142)
+
+        ar((R, 196), "جرام الذهب عيار 21", 44, GOLD_C)
+        prev = g21.get("prev_sell")
+        if prev:
+            diff = float(g21["sell"]) - float(prev)
+            badge = "ثابت زي إغلاق إمبارح" if abs(diff) < 1 else (
+                f"زاد {money(diff)} جنيه عن إمبارح" if diff > 0 else f"نزل {money(-diff)} جنيه عن إمبارح")
+            bf = F(27)
+            bw = d.textlength(shape(badge), font=bf) + 44
+            d.rounded_rectangle([L, 172, L + bw, 220], radius=24, outline=(122, 96, 46), width=2)
+            ar((L + bw / 2, 196), badge, 27, GRAY, anchor="mm")
+        ar((762, 262), "بيع", 32, GRAY, anchor="mm")
+        ar((318, 262), "شراء", 32, GRAY, anchor="mm")
+        num((762, 338), money(g21["sell"]), 118, GOLD_C)
+        num((318, 338), money(g21["buy"]), 118, WHITE)
+        line(428)
+
+        ar((R, 468), "باقي الأعيرة والجنيه الذهب", 34, GOLD_C)
+        y = 522
+        for aid, label in (("GOLD24K-EGP", "عيار 24"), ("GOLD18K-EGP", "عيار 18"), ("GOLDPOUND-EGP", "جنيه الذهب")):
+            x = p.get(aid) or {}
+            if x.get("sell") is None:
+                continue
+            ar((R, y), label, 40, WHITE)
+            num((672, y), money(x["sell"]), 46, GOLD_C)
+            num((318, y), money(x["buy"]), 46, WHITE)
+            y += 58
+        line(y + 6)
+
+        oy = y + 52
+        if g21.get("ounce") and usd.get("sell"):
+            # global في الفيد سعر الجرام عيار 21 بالجنيه عالمياً، نحوّله لأونصة بالدولار
+            ounce_usd = float(g21["ounce"]) / 0.875 * 31.1035 / float(usd["sell"])
+            ar((R, oy), "الأونصة العالمية", 36, GRAY)
+            num((545, oy), money(ounce_usd), 42, WHITE)
+            ar((425, oy), "دولار", 32, GRAY, anchor="mm")
+        line(oy + 48)
+
+        dy = oy + 88
+        ar((R, dy), "الدولار في البنوك", 44, SILVER_C)
+        ar((762, dy + 56), "بيع", 30, GRAY, anchor="mm")
+        ar((318, dy + 56), "شراء", 30, GRAY, anchor="mm")
+        num((762, dy + 122), f"{float(usd['sell']):.2f}", 80, SILVER_C)
+        num((318, dy + 122), f"{float(usd['buy']):.2f}", 80, WHITE)
+
+        ar((R, H - 58), "الأسعار بدون مصنعية - المصدر: Daleelak", 25, GRAY)
+        num((L, H - 58), CHANNEL, 25, GRAY, anchor="lm")
+        out = io.BytesIO()
+        img.save(out, "JPEG", quality=92)
+        return out.getvalue()
+    except Exception:
+        traceback.print_exc()
+        return None
 
 
 # ---------------------------------------------------------------- تليجرام
@@ -221,6 +415,15 @@ def send(chat_id, text, markup=None):
     r.raise_for_status()
 
 
+def send_photo(chat_id, photo, caption):
+    data = {"chat_id": chat_id, "caption": caption[:1024]}
+    if str(chat_id) == str(CHANNEL):
+        data["reply_markup"] = json.dumps(channel_kb())
+    r = requests.post(f"{API}/sendPhoto", data=data,
+                      files={"photo": ("gold_card.jpg", photo, "image/jpeg")}, timeout=60)
+    r.raise_for_status()
+
+
 def load_state():
     try:
         with open(STATE_FILE, encoding="utf-8") as f:
@@ -230,13 +433,15 @@ def load_state():
 
 
 def save_state(s):
-    with open(STATE_FILE, "w", encoding="utf-8") as f:
+    tmp = STATE_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(s, f, ensure_ascii=False)
+    os.replace(tmp, STATE_FILE)
 
 
 # ---------------------------------------------------------------- النشر والتنبيهات
 def snapshot(p):
-    return {"gold21": (p.get("GOLD21K-EGP") or {}).get("buy"), "usd": (p.get("USD-EGP") or {}).get("sell")}
+    return {"gold21": (p.get("GOLD21K-EGP") or {}).get("sell"), "usd": (p.get("USD-EGP") or {}).get("sell")}
 
 
 def post_slot(p, slot, title):
@@ -245,11 +450,27 @@ def post_slot(p, slot, title):
         key = f"posted_{datetime.now().date().isoformat()}_{slot}"
         if st.get(key):
             return
-        send(CHANNEL, build_message(p, title))
+        # نحجز البوست قبل الإرسال: لو نسخة تانية من البوت شغالة أو حصل
+        # إعادة تشغيل في نفس اللحظة، البوست ما يتكررش.
         st[key] = True
         st["last"] = snapshot(p)
         st["last_alert_check"] = time.time()
         save_state(st)
+        try:
+            caption = build_message(p, title)
+            photo = make_card(p, title) if CARD else None
+            if photo:
+                send_photo(CHANNEL, photo, caption)
+            else:
+                send(CHANNEL, caption)
+        except Exception as e:
+            # لو تليجرام رفض الطلب فعلاً نلغي الحجز عشان يتحاول تاني،
+            # لكن لو المشكلة شبكة والبوست ممكن يكون وصل، نخلي الحجز.
+            if getattr(e, "response", None) is not None:
+                st = load_state()
+                st.pop(key, None)
+                save_state(st)
+            raise
     print(f"[{datetime.now():%H:%M}] posted {slot}", flush=True)
 
 
@@ -272,10 +493,18 @@ def check_alert(p):
         if abs(dg) >= ALERT_GOLD or abs(du) >= ALERT_USD:
             ag = "📈" if dg > 0 else "📉"
             au = "📈" if du > 0 else "📉"
-            send(CHANNEL, "🚨 تنبيه حركة كبيرة\n\n"
-                 f"{ag} عيار 21: {fmt(cur['gold21'])} جنيه ({dg:+,.0f} عن آخر سعر)\n"
-                 f"{au} الدولار (بيع): {fmt(cur['usd'])} جنيه ({du:+.2f} عن آخر سعر)")
             st["last"] = cur
+            save_state(st)  # حجز قبل الإرسال عشان التنبيه ما يتكررش
+            try:
+                send(CHANNEL, "🚨 تنبيه حركة كبيرة\n\n"
+                     f"{ag} عيار 21 (بيع): {fmt(cur['gold21'])} جنيه ({dg:+,.0f} عن آخر سعر)\n"
+                     f"{au} الدولار (بيع): {fmt(cur['usd'])} جنيه ({du:+.2f} عن آخر سعر)")
+            except Exception as e:
+                if getattr(e, "response", None) is not None:
+                    st = load_state()
+                    st["last"] = last
+                    save_state(st)
+                raise
             print(f"[{datetime.now():%H:%M}] alert sent", flush=True)
         save_state(st)
 
@@ -301,6 +530,7 @@ def scheduler():
                 # الملخص بينزل في ساعته أو في الساعتين بعدها (لو الموبايل كان مقفول)، ومرة واحدة بس
                 if slot <= h < slot + 2 and not st.get(f"posted_{today}_{slot}"):
                     due = (str(slot), slot_title(slot))
+                    break
             if due:
                 post_slot(get_prices(), *due)
             elif time.time() - st.get("last_alert_check", 0) >= CHECK_MIN * 60:
@@ -443,9 +673,9 @@ def answer(text):
             return "اكتب كده:\n/calc 10 21\nأو\n/calc 100 usd"
         karat = {"24": "GOLD24K-EGP", "21": "GOLD21K-EGP", "18": "GOLD18K-EGP"}.get(what)
         if karat and p.get(karat):
-            price = p[karat]["buy"]
+            price = p[karat]["sell"]
             return (f"🧮 {amount:g} جرام عيار {what} = {amount * float(price):,.0f} جنيه\n"
-                    f"(سعر الجرام {fmt(price)} جنيه، بدون مصنعية)")
+                    f"(سعر بيع الجرام {fmt(price)} جنيه، بدون مصنعية)")
         for aid, label, _, aliases in CURRENCIES:
             if what in aliases and p.get(aid):
                 price = p[aid]["sell"]
@@ -510,7 +740,20 @@ def poll_commands():
             time.sleep(5)
 
 
+_instance_lock = None
+
+
 def main():
+    global _instance_lock
+    try:
+        import fcntl
+        _instance_lock = open(os.path.join(os.path.expanduser("~"), "gold_bot.lock"), "w")
+        fcntl.flock(_instance_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("⚠️ بوت الذهب شغال أصلاً في نسخة تانية، النسخة دي هتقفل عشان البوستات ما تتكررش.")
+        return
+    except Exception:
+        pass
     if not TOKEN:
         print("⚠️ ناقص GOLD_BOT_TOKEN في ~/env.sh")
         return
@@ -532,7 +775,15 @@ if __name__ == "__main__":
         a = next((x for x in raw.get("assets", []) if x.get("id") == aid), None)
         print(aid, "=>", json.dumps(a, ensure_ascii=False)[:2500])
     elif "--test" in sys.argv:
-        print(build_message(get_prices()))
+        prices = get_prices()
+        print(build_message(prices))
+        photo = make_card(prices)
+        if photo:
+            with open(os.path.join(BASE, "gold_card_preview.jpg"), "wb") as f:
+                f.write(photo)
+            print(f"\nبطاقة الصورة اتحفظت: gold_card_preview.jpg ({len(photo) // 1024} KB)")
+        else:
+            print("\n⚠️ بطاقة الصورة ما اتعملتش (خط/مكتبة ناقصة)، البوست هينزل نص بس.")
         print(f"\n--- OK ({VERSION}) ---")
     else:
         main()
