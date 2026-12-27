@@ -1,0 +1,290 @@
+{
+  "schema_version": 1,
+  "catalog_version": "2026-12-27.2",
+  "updated_at": "2026-12-27T16:03:26+02:00",
+  "currency": "EGP",
+  "active_stores": [
+    "أمازون",
+    "نون",
+    "جوميا",
+    "بي تك",
+    "دريم 2000",
+    "تو بي",
+    "راية",
+    "هومزمارت"
+  ],
+  "soon_stores": [
+    "العربي",
+    "يونيون إير",
+    "فريش",
+    "إل جي",
+    "سامسونج",
+    "شاومي",
+    "أوبو",
+    "ريلمي",
+    "هونر",
+    "كارفور",
+    "سبينيس",
+    "هايبر وان"
+  ],
+  "products": [
+    {
+      "id": "sharp50",
+      "name": "تلفزيون شارب 50 بوصة 4K سمارت بدون إطار",
+      "category": "شاشات",
+      "model": "4T-C50FJ16EX",
+      "verdict": "بي تك الأرخص النهاردة لنفس الموديل بالظبط.",
+      "was": 20099.0,
+      "offers": [
+        {
+          "store": "بي تك",
+          "price": 19499.0,
+          "url": "https://btech.com/ar/p/sharp-frameless-tv-50-inch-4k-uhd-smart-led-4t-c50fj16ex",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "نون",
+          "price": 20649.0,
+          "url": "https://www.noon.com/egypt-ar/sharp-4k-smart-frameless-tv-50-inch-4t-c50fj16ex-4t-c50fj16ex-black/N70199847V/p/",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "راية",
+          "price": 20983.0,
+          "url": "https://www.rayashop.com/ar/sharp-frameless-50-inch-4k-uhd-smart-led-tv-4t-c50fj16ex-1-94503301-8f52568b",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        }
+      ]
+    },
+    {
+      "id": "sharp55",
+      "name": "تلفزيون شارب 55 بوصة 4K سمارت بدون إطار",
+      "category": "شاشات",
+      "model": "4T-C55FJ16EX",
+      "verdict": "نون الأرخص النهاردة لنفس الموديل بالظبط.",
+      "was": null,
+      "offers": [
+        {
+          "store": "نون",
+          "price": 24197.0,
+          "url": "https://www.noon.com/egypt-ar/sharp-4k-smart-frameless-tv-55-inch-4t-c55fj16ex-4t-c55fj16ex-black/N70199848V/p/",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "بي تك",
+          "price": 24859.0,
+          "url": "https://btech.com/ar/p/sharp-frameless-tv-55-inch-4k-uhd-smart-led-4t-c55fj16ex",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        }
+      ]
+    },
+    {
+      "id": "sharp65",
+      "name": "تلفزيون شارب 65 بوصة 4K سمارت ديب كروما بدون إطار",
+      "category": "شاشات",
+      "model": "4T-C65FJ16EX",
+      "verdict": "سعر مؤكد واحد النهاردة من بي تك. مفيش مقارنة توفير لحد ما يظهر نفس الموديل مؤكد في متجر تاني.",
+      "was": null,
+      "offers": [
+        {
+          "store": "بي تك",
+          "price": 29999,
+          "url": "https://btech.com/ar/p/sharp-frameless-tv-65-inch-4k-uhd-smart-led-4t-c65fj16ex",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        }
+      ]
+    },
+    {
+      "id": "iphone16-128-black",
+      "name": "آيفون 16 سعة 128 جيجا — أسود",
+      "category": "موبايلات",
+      "model": "iPhone 16 128GB Black",
+      "verdict": "نون الأرخص النهاردة لنفس السعة واللون.",
+      "was": null,
+      "offers": [
+        {
+          "store": "نون",
+          "price": 60677.5,
+          "url": "https://www.noon.com/egypt-ar/iphone-16-128gb-black-5g-middle-east-version/N70105548V/p/",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "بي تك",
+          "price": 63500.0,
+          "url": "https://btech.com/ar/p/apple-iphone-16-128gb-5g-black",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "راية",
+          "price": 66666.0,
+          "url": "https://www.rayashop.com/ar/apple-iphone-16-single-sim-128gb-8gb-ram-5g-black-105688-iq-store-195949821967-ehab-group-mye73zd-a",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        }
+      ]
+    },
+    {
+      "id": "galaxy-a36-256-black",
+      "name": "سامسونج جالاكسي A36 سعة 256 جيجا رام 8 — أسود",
+      "category": "موبايلات",
+      "model": "Galaxy A36 5G 256GB",
+      "verdict": "نون الأرخص النهاردة لنفس السعة واللون.",
+      "was": 27999.0,
+      "offers": [
+        {
+          "store": "نون",
+          "price": 22333.0,
+          "url": "https://www.noon.com/egypt-ar/galaxy-a36-5g-dual-sim-awesome-black-8gb-ram-256gb-middle-east-version/N70158922V/p/",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "بي تك",
+          "price": 22777.0,
+          "url": "https://btech.com/ar/p/12b6233a-dc49-4455-974b-da9c37588beb",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        }
+      ]
+    },
+    {
+      "id": "sharp-fridge-sj58c-be",
+      "name": "ثلاجة شارب نوفروست 450 لتر — بيج",
+      "category": "أجهزة منزلية",
+      "model": "SJ-58C(BE)",
+      "verdict": "نون أرخص بفرق كبير النهاردة لنفس الموديل واللون.",
+      "was": 51631.0,
+      "offers": [
+        {
+          "store": "نون",
+          "price": 36282.0,
+          "url": "https://www.noon.com/egypt-ar/refrigerator-no-frost-450-liter-2-doors-sj-58c-be-beige/N43912991A/p/",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "بي تك",
+          "price": 42499.0,
+          "url": "https://btech.com/ar/p/sharp-nofrost-top-freezer-refrigerator-450-liter-beige-sj-58c-be",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        }
+      ]
+    },
+    {
+      "id": "philips-hd9270-91",
+      "name": "قلاية فيليبس إسنشيال XL سعة 6.2 لتر",
+      "category": "أجهزة منزلية",
+      "model": "HD9270/91",
+      "verdict": "بي تك الأرخص النهاردة لنفس الموديل بالظبط.",
+      "was": null,
+      "offers": [
+        {
+          "store": "بي تك",
+          "price": 7453.0,
+          "url": "https://btech.com/ar/p/philips-air-fryer-2000w-hd9270-91",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "نون",
+          "price": 9999.0,
+          "url": "https://www.noon.com/egypt-ar/philips-essential-airfryer-xl-model-hd9270-91-6-2-liter-capacity-1-2-kg-2000w-power-digital-touch-screen-gcc-version-with-3-pin-uk-plug-black-6-2-l-2000-w-hd9270-91-black/N73017418V/p/",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        }
+      ]
+    },
+    {
+      "id": "lg-washer-f4r5vgg2e",
+      "name": "غسالة إل جي 9 كيلو بمجفف 5 كيلو — أسود",
+      "category": "أجهزة منزلية",
+      "model": "F4R5VGG2E",
+      "verdict": "نون الأرخص النهاردة لنفس الموديل بالظبط.",
+      "was": null,
+      "offers": [
+        {
+          "store": "نون",
+          "price": 37333.0,
+          "url": "https://www.noon.com/egypt-ar/front-load-washer-dryer-9-kg-wash-and-5-kg-dry-1400-rpm-with-steam-and-direct-drive-motor-f4r5vgg2e-black-black/N52080796A/p/",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "دريم 2000",
+          "price": 38000.0,
+          "url": "https://dream2000.com/products/lg-front-load-full-automatic-washing-machine-with-dryer-9-kg-f4r5vgg2e-black-steel",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "هومزمارت",
+          "price": 38459.0,
+          "url": "https://homzmart.com/p/lg-automatic-washing-machine-9-kg-with-5-kg-dryer-black-f4r5vgg2e--SHAPPLA55064",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "راية",
+          "price": 39109.0,
+          "url": "https://www.rayashop.com/ar/lg-vivace-front-load-full-automatic-washing-machine-with-dryer-9-kg-inverter-motor-black-f4r5vgg2e-55064-shahborha",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        }
+      ]
+    },
+    {
+      "id": "toshiba-washer-awj900",
+      "name": "غسالة توشيبا تحميل علوي 9 كيلو — فضي",
+      "category": "أجهزة منزلية",
+      "model": "AW-J900DUPEG",
+      "verdict": "هومزمارت الأرخص النهاردة لنفس الموديل.",
+      "was": 10799.0,
+      "offers": [
+        {
+          "store": "هومزمارت",
+          "price": 14429.0,
+          "url": "https://homzmart.com/p/toshiba-top-loading-washing-machine-9-kg-silver-aw-j900dupeg--SHAPPLA42678",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "نون",
+          "price": 15263.0,
+          "url": "https://www.noon.com/egypt-ar/top-load-washing-machine-great-waves-technology-with-soft-close-lid-and-15-min-quick-wash-9-kg-aw-j900dupeg-sk-silver/N70014062V/p/",
+          "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        }
+      ]
+    }
+  ]
+}
