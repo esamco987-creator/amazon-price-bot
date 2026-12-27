@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="description" content="قارن نفس المنتج والموديل بين متاجر مصر واعرف أرخص سعر بكام وفين.">
+<title>أرخص سعر بكام وفين؟</title>
+<style>
+:root{--blue:#0877d1;--deep:#064b86;--ink:#12314d;--muted:#5d7890;--line:#d7e9f7;--soft:#eef7ff;--good:#07865d}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#fff;color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif}
+button,input{font:inherit}button{cursor:pointer}.wrap{width:min(1120px,100%);margin:auto;padding:0 16px}
+header{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.96);border-bottom:1px solid var(--line);backdrop-filter:blur(8px)}
+.top{min-height:68px;display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{display:flex;align-items:center;gap:10px;font-weight:900;color:var(--deep);font-size:clamp(19px,4vw,27px)}
+.logo{width:44px;height:44px;border-radius:13px;background:var(--blue);color:#fff;display:grid;place-items:center;font-size:25px}.brand b{color:var(--blue)}
+.bell{border:0;background:var(--soft);color:var(--blue);width:44px;height:44px;border-radius:13px;font-size:21px}
+.hero{text-align:center;padding:42px 0 24px}.eyebrow{color:var(--blue);font-weight:800}.hero h1{font-size:clamp(38px,8vw,72px);line-height:1.15;margin:10px 0;color:var(--deep)}.hero h1 span{color:var(--blue)}
+.hero p{max-width:760px;margin:0 auto;color:var(--muted);font-size:clamp(17px,3vw,22px);line-height:1.8}
+.search{max-width:760px;margin:26px auto 0;display:flex;align-items:center;gap:10px;background:#f4faff;border:1.5px solid #b9dcf6;border-radius:18px;padding:0 16px}
+.search span{color:var(--blue);font-size:24px}.search input{width:100%;border:0;outline:0;background:transparent;padding:17px 0;color:var(--ink);font-size:17px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:760px;margin:18px auto}.stat{border:1px solid var(--line);border-radius:18px;padding:16px 8px;background:#fff}.stat strong{display:block;color:var(--blue);font-size:34px}.stat small{color:var(--muted);font-weight:700}
+.updated{text-align:center;color:var(--muted);line-height:1.7}.refresh{margin:12px auto 0;display:block;border:1.5px solid var(--blue);color:var(--blue);background:#fff;border-radius:999px;padding:10px 22px;font-weight:900}
+section{padding:26px 0}.section-head{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-bottom:16px}.section-head h2{margin:0;color:var(--deep);font-size:clamp(25px,5vw,36px)}.section-head p{margin:5px 0 0;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}.card{border:1px solid var(--line);border-radius:20px;padding:18px;background:#fff;box-shadow:0 8px 28px rgba(8,119,209,.06)}
+.cat{text-align:right;width:100%}.cat .icon{font-size:34px}.cat h3{margin:10px 0 5px;color:var(--deep)}.cat p{margin:0;color:var(--muted);line-height:1.6}.soon{opacity:.72}.badge{display:inline-block;background:var(--soft);color:var(--blue);border-radius:999px;padding:4px 10px;font-size:13px;font-weight:900}
+.product{display:flex;flex-direction:column;gap:10px}.product-top{display:flex;justify-content:space-between;gap:10px}.product h3{margin:0;line-height:1.55;color:var(--deep)}.model{direction:ltr;text-align:right;color:var(--muted);font-size:14px;word-break:break-word}
+.heart{flex:0 0 42px;height:42px;border:1px solid var(--line);background:#fff;color:var(--blue);border-radius:12px;font-size:22px}.heart.active{background:var(--blue);color:#fff}
+.price{font-size:31px;font-weight:950;color:var(--blue)}.price small{font-size:15px}.was{color:var(--muted);text-decoration:line-through}.save{color:var(--good);font-weight:900}.verdict{color:var(--muted);line-height:1.7;margin:0}
+.offers{display:grid;gap:8px;margin-top:auto}.offer{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--soft);border-radius:13px;padding:11px 12px;color:var(--ink);text-decoration:none}.offer.best{outline:2px solid var(--blue);background:#fff}.offer b{color:var(--deep)}.offer span{white-space:nowrap;font-weight:900;color:var(--blue)}.offer small{display:block;color:var(--muted);font-weight:500;margin-top:2px}
+.store{text-align:center}.store .icon{font-size:32px}.store h3{color:var(--deep);margin:9px 0 4px}.store p{color:var(--muted);margin:0}
+.empty,.loading,.error{text-align:center;border:1px dashed #a9d2f1;background:#f7fbff;border-radius:20px;padding:34px 18px;color:var(--muted);line-height:1.8}.error button{border:0;background:var(--blue);color:#fff;border-radius:999px;padding:10px 20px;font-weight:900}
+footer{padding:28px 0 110px;text-align:center;color:var(--muted);line-height:1.8;border-top:1px solid var(--line)}
+nav{position:fixed;z-index:30;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav .wrap{display:grid;grid-template-columns:repeat(5,1fr);padding:0}.navbtn{border:0;background:#fff;color:var(--muted);padding:9px 2px 8px;font-size:13px;font-weight:800}.navbtn span{display:block;font-size:22px;line-height:1.2}.navbtn.active{color:var(--blue)}
+[hidden]{display:none!important}@media(max-width:560px){.wrap{padding:0 13px}.hero{padding-top:30px}.stats{gap:8px}.stat strong{font-size:28px}.grid{grid-template-columns:1fr}.cat-grid{grid-template-columns:repeat(2,1fr)}.store-grid{grid-template-columns:repeat(2,1fr)}.card{padding:16px}}
+</style>
+</head>
+<body>
+<header><div class="wrap top">
+  <div class="brand"><span class="logo">⚖</span><span>أرخص سعر <b>بكام وفين؟</b></span></div>
+  <button class="bell" id="bell" aria-label="التنبيهات">🔔</button>
+</div></header>
+
+<main class="wrap">
+  <div id="view-home">
+    <div class="hero">
+      <div class="eyebrow">عروض وخصومات</div>
+      <h1>نفس المنتج… <span>أرخص سعر بكام وفين؟</span></h1>
+      <p>بنقارن نفس الموديل بالظبط بين المتاجر، ونقولك الأرخص والفرق وحكم «اشتري ولا استنى؟» — والتنبيه يوصلك على تليجرام أول ما السعر ينزل.</p>
+      <label class="search"><span>⌕</span><input id="search" type="search" placeholder="ابحث عن منتج أو موديل… مثال: شارب 65" autocomplete="off"></label>
+      <div class="stats">
+        <div class="stat"><strong id="targetStores">20</strong><small>متجر مستهدف</small></div>
+        <div class="stat"><strong id="activeStores">8</strong><small>شغالة الآن</small></div>
+        <div class="stat"><strong id="soonStores">12</strong><small>قريباً</small></div>
+      </div>
+      <div class="updated" id="updated">بنحمّل الأسعار…</div>
+      <button class="refresh" id="refresh">↻ حدّث دلوقتي</button>
+    </div>
+    <section><div class="section-head"><div><h2>الأقسام</h2><p>اختار قسم وشوف مقارناته المؤكدة.</p></div></div><div class="grid cat-grid" id="homeCategories"></div></section>
+    <section><div class="section-head"><div><h2>أقوى المقارنات</h2><p>أكبر فرق سعر لنفس الموديل بالظبط.</p></div></div><div id="homeProducts"></div></section>
+  </div>
+
+  <div id="view-categories" hidden><section><div class="section-head"><div><h2>الأقسام</h2><p>كل قسم شغال فيه منتجات حقيقية بأسعار مؤكدة.</p></div></div><div class="grid cat-grid" id="allCategories"></div></section></div>
+  <div id="view-compare" hidden><section><div class="section-head"><div><h2 id="compareTitle">المقارنات</h2><p id="compareSub">نفس البراند والموديل الكامل، من غير خلط.</p></div><button class="refresh" id="allProducts" style="margin:0">كل المنتجات</button></div><div id="compareProducts"></div></section></div>
+  <div id="view-stores" hidden><section><div class="section-head"><div><h2>المتاجر</h2><p>8 متاجر شغالة الآن، والباقي قريباً بلا أسعار.</p></div></div><div class="grid store-grid" id="stores"></div></section></div>
+  <div id="view-list" hidden><section><div class="section-head"><div><h2>قائمتي</h2><p>المنتجات اللي حفظتها على جهازك.</p></div></div><div id="savedProducts"></div></section></div>
+</main>
+
+<footer><div class="wrap">الأسعار بتتغير، فاتأكد من السعر النهائي في صفحة المتجر قبل الشراء.<br>أرخص سعر بكام وفين؟ — عروض وخصومات</div></footer>
+
+<nav><div class="wrap">
+  <button class="navbtn active" data-view="home"><span>⌂</span>الرئيسية</button>
+  <button class="navbtn" data-view="categories"><span>▦</span>الأقسام</button>
+  <button class="navbtn" data-view="compare"><span>⚖</span>المقارنات</button>
+  <button class="navbtn" data-view="stores"><span>⌂</span>المتاجر</button>
+  <button class="navbtn" data-view="list"><span>☰</span>قائمتي</button>
+</div></nav>
+
+<script>
+const RAW_CATALOG='https://raw.githubusercontent.com/esamco987-creator/amazon-price-bot/main/catalog.json';
+const CATEGORIES=[
+ {name:'شاشات',icon:'📺'},{name:'موبايلات',icon:'📱'},{name:'أجهزة منزلية',icon:'🧺'},
+ {name:'مطبخ',icon:'🍳'},{name:'صوتيات',icon:'🎧'},{name:'لابتوبات',icon:'💻'},
+ {name:'تكييفات',icon:'❄️'},{name:'ساعات ذكية',icon:'⌚'}
+];
+let catalog=null,currentCategory='',query='';
+let saved=new Set(JSON.parse(localStorage.getItem('priceCompareSaved')||'[]'));
+const $=id=>document.getElementById(id);
+const money=n=>Number(n).toLocaleString('ar-EG',{maximumFractionDigits:2});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const offers=p=>[...(p.offers||[])].filter(o=>o.verified&&o.match==='same_brand_full_model').sort((a,b)=>a.price-b.price);
+const saving=p=>{const o=offers(p);return o.length>1?o[o.length-1].price-o[0].price:0};
+
+function show(view){
+  ['home','categories','compare','stores','list'].forEach(v=>$('view-'+v).hidden=v!==view);
+  document.querySelectorAll('.navbtn').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+document.querySelectorAll('.navbtn').forEach(b=>b.onclick=()=>show(b.dataset.view));
+$('bell').onclick=()=>alert('التنبيهات هتوصلك على تليجرام من بوت التتبع @Mix_Tracker_bot');
+$('allProducts').onclick=()=>{currentCategory='';query='';$('search').value='';render();show('compare')};
+$('search').addEventListener('input',e=>{query=e.target.value.trim().toLowerCase();currentCategory='';render();if(query)show('compare')});
+
+function categoryCards(){
+  return CATEGORIES.map(c=>{
+    const items=(catalog?.products||[]).filter(p=>p.category===c.name);
+    const prices=items.flatMap(p=>offers(p).map(o=>o.price));
+    const maxSave=Math.max(0,...items.map(saving));
+    return `<button class="card cat ${items.length?'':'soon'}" data-category="${esc(c.name)}">
+      <div class="icon">${c.icon}</div><h3>${esc(c.name)}</h3>
+      ${items.length?`<p>${items.length} منتج · بيبدأ من ${money(Math.min(...prices))} جنيه${maxSave?`<br>أكبر توفير ${money(maxSave)} جنيه`:''}</p>`:'<span class="badge">قريباً</span><p>لسه بنجهز منتجات موثقة.</p>'}
+    </button>`;
+  }).join('');
+}
+function productCard(p){
+  const o=offers(p),best=o[0],save=saving(p),isSaved=saved.has(p.id);
+  return `<article class="card product">
+    <div class="product-top"><div><span class="badge">${esc(p.category)}</span><h3>${esc(p.name)}</h3><div class="model">${esc(p.model)}</div></div>
+    <button class="heart ${isSaved?'active':''}" data-save="${esc(p.id)}" aria-label="حفظ في قائمتي">${isSaved?'♥':'♡'}</button></div>
+    ${best?`<div><span class="price">${money(best.price)} <small>جنيه</small></span> ${p.was>best.price?`<span class="was">${money(p.was)}</span>`:''}</div>
+    ${save?`<div class="save">وفّر ${money(save)} جنيه عن أغلى سعر مؤكد</div>`:'<div class="save">سعر مؤكد واحد — مفيش ادعاء توفير</div>'}`:''}
+    <p class="verdict">${esc(p.verdict)}</p>
+    <div class="offers">${o.map((x,i)=>`<a class="offer ${i===0?'best':''}" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">
+      <b>${i===0?'★ ':''}${esc(x.store)}<small>فحص ${esc(x.checked_at)}</small></b><span>${money(x.price)} جنيه</span></a>`).join('')}</div>
+  </article>`;
+}
+function productGrid(items,empty){
+  return items.length?`<div class="grid">${items.map(productCard).join('')}</div>`:`<div class="empty">${empty}</div>`;
+}
+function bindDynamic(){
+  document.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{
+    currentCategory=b.dataset.category;query='';$('search').value='';render();show('compare');
+  });
+  document.querySelectorAll('[data-save]').forEach(b=>b.onclick=()=>{
+    const id=b.dataset.save;saved.has(id)?saved.delete(id):saved.add(id);
+    localStorage.setItem('priceCompareSaved',JSON.stringify([...saved]));render();
+  });
+}
+function render(){
+  if(!catalog)return;
+  const products=catalog.products||[];
+  $('activeStores').textContent=(catalog.active_stores||[]).length;
+  $('soonStores').textContent=(catalog.soon_stores||[]).length;
+  $('targetStores').textContent=(catalog.active_stores||[]).length+(catalog.soon_stores||[]).length;
+  const date=new Date(catalog.updated_at);
+  $('updated').textContent=`الأسعار بتتحدث من كتالوج GitHub — آخر تحديث ${date.toLocaleDateString('ar-EG')} (نسخة ${catalog.catalog_version})`;
+  $('homeCategories').innerHTML=categoryCards();
+  $('allCategories').innerHTML=categoryCards();
+  $('homeProducts').innerHTML=productGrid([...products].sort((a,b)=>saving(b)-saving(a)).slice(0,6),'لسه مفيش مقارنات مؤكدة.');
+  let filtered=products;
+  if(currentCategory)filtered=filtered.filter(p=>p.category===currentCategory);
+  if(query)filtered=filtered.filter(p=>`${p.name} ${p.model} ${p.category}`.toLowerCase().includes(query));
+  $('compareTitle').textContent=currentCategory?`قسم ${currentCategory}`:(query?'نتائج البحث':'المقارنات');
+  $('compareSub').textContent=filtered.length?`${filtered.length} منتج بنفس الموديل المؤكد.`:'مفيش منتج مؤكد مطابق دلوقتي.';
+  $('compareProducts').innerHTML=productGrid(filtered,'مفيش منتجات موثقة هنا لسه. جرّب قسم تاني أو كل المنتجات.');
+  $('stores').innerHTML=[
+    ...(catalog.active_stores||[]).map(s=>`<div class="card store"><div class="icon">🛒</div><h3>${esc(s)}</h3><span class="badge">شغال الآن</span></div>`),
+    ...(catalog.soon_stores||[]).map(s=>`<div class="card store soon"><div class="icon">🛍️</div><h3>${esc(s)}</h3><span class="badge">قريباً</span></div>`)
+  ].join('');
+  $('savedProducts').innerHTML=productGrid(products.filter(p=>saved.has(p.id)),'قائمتك فاضية. دوس ♡ على أي منتج عشان تحفظه هنا.');
+  bindDynamic();
+}
+async function fetchCatalog(){
+  const urls=['../catalog.json',RAW_CATALOG];
+  let lastError;
+  for(const url of urls){
+    try{
+      const r=await fetch(url,{cache:'no-store'});
+      if(!r.ok)throw new Error(r.status);
+      const data=await r.json();
+      if(!Array.isArray(data.products))throw new Error('bad catalog');
+      return data;
+    }catch(e){lastError=e}
+  }
+  throw lastError;
+}
+async function load(){
+  $('updated').textContent='بنحمّل الأسعار…';
+  try{
+    catalog=await fetchCatalog();
+    localStorage.setItem('priceCompareCatalog',JSON.stringify(catalog));
+  }catch(e){
+    const cached=localStorage.getItem('priceCompareCatalog');
+    if(cached){catalog=JSON.parse(cached);render();$('updated').textContent+=' — دي آخر نسخة محفوظة لتعذر الاتصال.';return}
+    $('homeProducts').innerHTML='<div class="error">معرفناش نحمّل الأسعار دلوقتي.<br><button onclick="load()">حاول تاني</button></div>';
+    $('updated').textContent='تعذر تحميل الكتالوج.';
+    return;
+  }
+  render();
+}
+$('refresh').onclick=load;
+load();
+</script>
+</body>
+</html>
