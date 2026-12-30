@@ -162,34 +162,54 @@ function render(){
   bindDynamic();
 }
 async function fetchCatalog(){
-  const urls=['../catalog.json',RAW_CATALOG];
-  let lastError;
+  // كسر كاش CDN: raw.githubusercontent بيخزّن النسخة دقائق، وcache:'no-store'
+  // لوحده مش بيعدّيه — من غير ?t= الزرار كان بيجيب نفس النسخة القديمة.
+  const bust='?t='+Date.now();
+  const urls=[RAW_CATALOG+bust,'../catalog.json'+bust,'catalog.json'+bust];
+  let lastError,best=null;
   for(const url of urls){
     try{
       const r=await fetch(url,{cache:'no-store'});
       if(!r.ok)throw new Error(r.status);
       const data=await r.json();
       if(!Array.isArray(data.products))throw new Error('bad catalog');
-      return data;
+      // خد أحدث نسخة بين المصادر، مش أول واحدة ترد
+      if(!best||String(data.updated_at)>String(best.updated_at))best=data;
     }catch(e){lastError=e}
   }
+  if(best)return best;
   throw lastError;
 }
-async function load(){
-  $('updated').textContent='بنحمّل الأسعار…';
+let loading=false;
+async function load(manual){
+  if(loading)return;
+  loading=true;
+  const btn=$('refresh'),before=catalog?.catalog_version;
+  btn.disabled=true;btn.textContent='↻ بيحدّث…';
+  if(!catalog)$('updated').textContent='بنحمّل الأسعار…';
   try{
     catalog=await fetchCatalog();
     localStorage.setItem('priceCompareCatalog',JSON.stringify(catalog));
+    render();
+    if(manual){
+      const t=new Date().toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'});
+      $('updated').textContent+=catalog.catalog_version!==before
+        ?` — اتحدّث دلوقتي ${t} لنسخة أجدد ✓`
+        :` — دي أحدث نسخة موجودة (اتفحصت ${t})، الأسعار هتتغير لما الكتالوج نفسه يتحدّث.`;
+    }
   }catch(e){
     const cached=localStorage.getItem('priceCompareCatalog');
-    if(cached){catalog=JSON.parse(cached);render();$('updated').textContent+=' — دي آخر نسخة محفوظة لتعذر الاتصال.';return}
-    $('homeProducts').innerHTML='<div class="error">معرفناش نحمّل الأسعار دلوقتي.<br><button onclick="load()">حاول تاني</button></div>';
-    $('updated').textContent='تعذر تحميل الكتالوج.';
-    return;
+    if(cached&&!catalog){catalog=JSON.parse(cached);render()}
+    if(catalog){$('updated').textContent+=' — معرفناش نوصل للكتالوج دلوقتي، دي آخر نسخة محفوظة. جرّب تاني.'}
+    else{
+      $('homeProducts').innerHTML='<div class="error">معرفناش نحمّل الأسعار دلوقتي.<br><button onclick="load(true)">حاول تاني</button></div>';
+      $('updated').textContent='تعذر تحميل الكتالوج.';
+    }
+  }finally{
+    loading=false;btn.disabled=false;btn.textContent='↻ حدّث دلوقتي';
   }
-  render();
 }
-$('refresh').onclick=load;
+$('refresh').onclick=()=>load(true);
 load();
 </script>
 </body>

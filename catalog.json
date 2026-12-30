@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "catalog_version": "2026-12-27.2",
-  "updated_at": "2026-12-27T16:03:26+02:00",
+  "catalog_version": "2026-12-30.1",
+  "updated_at": "2026-12-30T23:15:46+02:00",
   "currency": "EGP",
   "active_stores": [
     "أمازون",
@@ -33,14 +33,14 @@
       "name": "تلفزيون شارب 50 بوصة 4K سمارت بدون إطار",
       "category": "شاشات",
       "model": "4T-C50FJ16EX",
-      "verdict": "بي تك الأرخص النهاردة لنفس الموديل بالظبط.",
-      "was": 20099.0,
+      "verdict": "بي تك الأرخص بفحص 30 ديسمبر لنفس الموديل بالظبط. سعر نون آخر فحص له 27 ديسمبر.",
+      "was": null,
       "offers": [
         {
           "store": "بي تك",
-          "price": 19499.0,
+          "price": 19499,
           "url": "https://btech.com/ar/p/sharp-frameless-tv-50-inch-4k-uhd-smart-led-4t-c50fj16ex",
-          "checked_at": "2026-12-27",
+          "checked_at": "2026-12-30",
           "verified": true,
           "match": "same_brand_full_model"
         },
@@ -54,9 +54,9 @@
         },
         {
           "store": "راية",
-          "price": 20983.0,
+          "price": 20983,
           "url": "https://www.rayashop.com/ar/sharp-frameless-50-inch-4k-uhd-smart-led-tv-4t-c50fj16ex-1-94503301-8f52568b",
-          "checked_at": "2026-12-27",
+          "checked_at": "2026-12-30",
           "verified": true,
           "match": "same_brand_full_model"
         }
@@ -67,7 +67,7 @@
       "name": "تلفزيون شارب 55 بوصة 4K سمارت بدون إطار",
       "category": "شاشات",
       "model": "4T-C55FJ16EX",
-      "verdict": "نون الأرخص النهاردة لنفس الموديل بالظبط.",
+      "verdict": "بي تك 24,859 بفحص 30 ديسمبر، وسعر نون 24,197 آخر فحص له 27 ديسمبر — اتأكد من نون قبل ما تقرر.",
       "was": null,
       "offers": [
         {
@@ -80,9 +80,9 @@
         },
         {
           "store": "بي تك",
-          "price": 24859.0,
+          "price": 24859,
           "url": "https://btech.com/ar/p/sharp-frameless-tv-55-inch-4k-uhd-smart-led-4t-c55fj16ex",
-          "checked_at": "2026-12-27",
+          "checked_at": "2026-12-30",
           "verified": true,
           "match": "same_brand_full_model"
         }
@@ -93,14 +93,14 @@
       "name": "تلفزيون شارب 65 بوصة 4K سمارت ديب كروما بدون إطار",
       "category": "شاشات",
       "model": "4T-C65FJ16EX",
-      "verdict": "سعر مؤكد واحد النهاردة من بي تك. مفيش مقارنة توفير لحد ما يظهر نفس الموديل مؤكد في متجر تاني.",
+      "verdict": "سعر مؤكد واحد بفحص 30 ديسمبر من بي تك. مفيش مقارنة توفير لحد ما يظهر نفس الموديل متاح مؤكد في متجر تاني (تو بي عنده نفس الموديل لكن نفد).",
       "was": null,
       "offers": [
         {
           "store": "بي تك",
           "price": 29999,
           "url": "https://btech.com/ar/p/sharp-frameless-tv-65-inch-4k-uhd-smart-led-4t-c65fj16ex",
-          "checked_at": "2026-12-27",
+          "checked_at": "2026-12-30",
           "verified": true,
           "match": "same_brand_full_model"
         }
@@ -111,30 +111,22 @@
       "name": "آيفون 16 سعة 128 جيجا — أسود",
       "category": "موبايلات",
       "model": "iPhone 16 128GB Black",
-      "verdict": "نون الأرخص النهاردة لنفس السعة واللون.",
+      "verdict": "نون الأرخص بفحص 30 ديسمبر لنفس السعة واللون. عرض راية اتشال لأنه نفد.",
       "was": null,
       "offers": [
         {
           "store": "نون",
-          "price": 60677.5,
+          "price": 60678.1,
           "url": "https://www.noon.com/egypt-ar/iphone-16-128gb-black-5g-middle-east-version/N70105548V/p/",
-          "checked_at": "2026-12-27",
+          "checked_at": "2026-12-30",
           "verified": true,
           "match": "same_brand_full_model"
         },
         {
           "store": "بي تك",
-          "price": 63500.0,
+          "price": 63500,
           "url": "https://btech.com/ar/p/apple-iphone-16-128gb-5g-black",
-          "checked_at": "2026-12-27",
-          "verified": true,
-          "match": "same_brand_full_model"
-        },
-        {
-          "store": "راية",
-          "price": 66666.0,
-          "url": "https://www.rayashop.com/ar/apple-iphone-16-single-sim-128gb-8gb-ram-5g-black-105688-iq-store-195949821967-ehab-group-mye73zd-a",
-          "checked_at": "2026-12-27",
+          "checked_at": "2026-12-30",
           "verified": true,
           "match": "same_brand_full_model"
         }
@@ -145,8 +137,8 @@
       "name": "سامسونج جالاكسي A36 سعة 256 جيجا رام 8 — أسود",
       "category": "موبايلات",
       "model": "Galaxy A36 5G 256GB",
-      "verdict": "نون الأرخص النهاردة لنفس السعة واللون.",
-      "was": 27999.0,
+      "verdict": "نون 22,333 آخر فحص له 27 ديسمبر وبي تك 23,050 بفحص 30 ديسمبر — اتأكد من سعر نون قبل الشراء.",
+      "was": null,
       "offers": [
         {
           "store": "نون",
@@ -158,9 +150,9 @@
         },
         {
           "store": "بي تك",
-          "price": 22777.0,
+          "price": 23050,
           "url": "https://btech.com/ar/p/12b6233a-dc49-4455-974b-da9c37588beb",
-          "checked_at": "2026-12-27",
+          "checked_at": "2026-12-30",
           "verified": true,
           "match": "same_brand_full_model"
         }
@@ -171,8 +163,8 @@
       "name": "ثلاجة شارب نوفروست 450 لتر — بيج",
       "category": "أجهزة منزلية",
       "model": "SJ-58C(BE)",
-      "verdict": "نون أرخص بفرق كبير النهاردة لنفس الموديل واللون.",
-      "was": 51631.0,
+      "verdict": "نون 36,282 آخر فحص له 27 ديسمبر وبي تك 42,499 بفحص 30 ديسمبر لنفس الموديل واللون — اتأكد من سعر نون قبل الشراء.",
+      "was": null,
       "offers": [
         {
           "store": "نون",
@@ -184,9 +176,9 @@
         },
         {
           "store": "بي تك",
-          "price": 42499.0,
+          "price": 42499,
           "url": "https://btech.com/ar/p/sharp-nofrost-top-freezer-refrigerator-450-liter-beige-sj-58c-be",
-          "checked_at": "2026-12-27",
+          "checked_at": "2026-12-30",
           "verified": true,
           "match": "same_brand_full_model"
         }
@@ -197,22 +189,22 @@
       "name": "قلاية فيليبس إسنشيال XL سعة 6.2 لتر",
       "category": "أجهزة منزلية",
       "model": "HD9270/91",
-      "verdict": "بي تك الأرخص النهاردة لنفس الموديل بالظبط.",
+      "verdict": "بي تك الأرخص بفرق كبير بفحص 30 ديسمبر لنفس الموديل بالظبط. نسخة نون بفيشة خليجية ثلاثية.",
       "was": null,
       "offers": [
         {
           "store": "بي تك",
-          "price": 7453.0,
+          "price": 7425,
           "url": "https://btech.com/ar/p/philips-air-fryer-2000w-hd9270-91",
-          "checked_at": "2026-12-27",
+          "checked_at": "2026-12-30",
           "verified": true,
           "match": "same_brand_full_model"
         },
         {
           "store": "نون",
-          "price": 9999.0,
+          "price": 9999,
           "url": "https://www.noon.com/egypt-ar/philips-essential-airfryer-xl-model-hd9270-91-6-2-liter-capacity-1-2-kg-2000w-power-digital-touch-screen-gcc-version-with-3-pin-uk-plug-black-6-2-l-2000-w-hd9270-91-black/N73017418V/p/",
-          "checked_at": "2026-12-27",
+          "checked_at": "2026-12-30",
           "verified": true,
           "match": "same_brand_full_model"
         }
@@ -223,38 +215,38 @@
       "name": "غسالة إل جي 9 كيلو بمجفف 5 كيلو — أسود",
       "category": "أجهزة منزلية",
       "model": "F4R5VGG2E",
-      "verdict": "نون الأرخص النهاردة لنفس الموديل بالظبط.",
+      "verdict": "نون الأرخص بفحص 30 ديسمبر لنفس الموديل بالظبط، وباقي عنده وحدة واحدة وقت الفحص.",
       "was": null,
       "offers": [
         {
           "store": "نون",
-          "price": 37333.0,
+          "price": 37333,
           "url": "https://www.noon.com/egypt-ar/front-load-washer-dryer-9-kg-wash-and-5-kg-dry-1400-rpm-with-steam-and-direct-drive-motor-f4r5vgg2e-black-black/N52080796A/p/",
-          "checked_at": "2026-12-27",
+          "checked_at": "2026-12-30",
           "verified": true,
           "match": "same_brand_full_model"
         },
         {
           "store": "دريم 2000",
-          "price": 38000.0,
+          "price": 38000,
           "url": "https://dream2000.com/products/lg-front-load-full-automatic-washing-machine-with-dryer-9-kg-f4r5vgg2e-black-steel",
-          "checked_at": "2026-12-27",
+          "checked_at": "2026-12-30",
           "verified": true,
           "match": "same_brand_full_model"
         },
         {
           "store": "هومزمارت",
-          "price": 38459.0,
+          "price": 38459,
           "url": "https://homzmart.com/p/lg-automatic-washing-machine-9-kg-with-5-kg-dryer-black-f4r5vgg2e--SHAPPLA55064",
-          "checked_at": "2026-12-27",
+          "checked_at": "2026-12-30",
           "verified": true,
           "match": "same_brand_full_model"
         },
         {
           "store": "راية",
-          "price": 39109.0,
+          "price": 40389,
           "url": "https://www.rayashop.com/ar/lg-vivace-front-load-full-automatic-washing-machine-with-dryer-9-kg-inverter-motor-black-f4r5vgg2e-55064-shahborha",
-          "checked_at": "2026-12-27",
+          "checked_at": "2026-12-30",
           "verified": true,
           "match": "same_brand_full_model"
         }
@@ -265,14 +257,14 @@
       "name": "غسالة توشيبا تحميل علوي 9 كيلو — فضي",
       "category": "أجهزة منزلية",
       "model": "AW-J900DUPEG",
-      "verdict": "هومزمارت الأرخص النهاردة لنفس الموديل.",
-      "was": 10799.0,
+      "verdict": "هومزمارت 14,429 بفحص 30 ديسمبر، وسعر نون 15,263 آخر فحص له 27 ديسمبر.",
+      "was": null,
       "offers": [
         {
           "store": "هومزمارت",
-          "price": 14429.0,
+          "price": 14429,
           "url": "https://homzmart.com/p/toshiba-top-loading-washing-machine-9-kg-silver-aw-j900dupeg--SHAPPLA42678",
-          "checked_at": "2026-12-27",
+          "checked_at": "2026-12-30",
           "verified": true,
           "match": "same_brand_full_model"
         },
@@ -281,6 +273,170 @@
           "price": 15263.0,
           "url": "https://www.noon.com/egypt-ar/top-load-washing-machine-great-waves-technology-with-soft-close-lid-and-15-min-quick-wash-9-kg-aw-j900dupeg-sk-silver/N70014062V/p/",
           "checked_at": "2026-12-27",
+          "verified": true,
+          "match": "same_brand_full_model"
+        }
+      ]
+    },
+    {
+      "id": "samsung-galaxy-a17-4g-256-8-grey",
+      "name": "سامسونج جالاكسي A17 4G سعة 256 جيجا رام 8 — رمادي",
+      "category": "موبايلات",
+      "model": "Galaxy A17 4G 256GB 8GB Grey",
+      "verdict": "بي تك الأرخص بفحص 30 ديسمبر لنفس السعة والرام واللون. خد بالك: بيانات المعالج مختلفة بين صفحتي المتجرين، اتأكد من النسخة قبل الشراء.",
+      "was": null,
+      "offers": [
+        {
+          "store": "بي تك",
+          "price": 17500,
+          "url": "https://btech.com/ar/p/samsung-galaxy-a17-256gb-8gb-ram-4g-dual-sim-grey?offering_id=930e1501-ca41-4a53-b7f8-2c66e2c234a0",
+          "checked_at": "2026-12-30",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "راية",
+          "price": 17777,
+          "url": "https://www.rayashop.com/samsung-galaxy-a17-dual-sim-256gb-8gb-ram-4g-lte-grey-8806097657576-dr-mobile-samsung-a17-256gb-8gb-4g-grey-vooc-a17-8g-gray",
+          "checked_at": "2026-12-30",
+          "verified": true,
+          "match": "same_brand_full_model"
+        }
+      ]
+    },
+    {
+      "id": "samsung-galaxy-a18-128-6-silver",
+      "name": "سامسونج جالاكسي A18 سعة 128 جيجا رام 6 — فضي",
+      "category": "موبايلات",
+      "model": "Galaxy A18 4G 128GB 6GB Silver",
+      "verdict": "نون الأرخص بفحص 30 ديسمبر لنفس السعة والرام واللون.",
+      "was": null,
+      "offers": [
+        {
+          "store": "نون",
+          "price": 15158,
+          "url": "https://www.noon.com/egypt-en/galaxy-a18-dual-sim-4g-silver-6gb-ram-128gb-middle-east-version/N72469328V/p/",
+          "checked_at": "2026-12-30",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "راية",
+          "price": 15555,
+          "url": "https://www.rayashop.com/en/samsung-galaxy-a18-dual-sim-128gb-6gb-ram-4g-lte-silver-5",
+          "checked_at": "2026-12-30",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "بي تك",
+          "price": 16470,
+          "url": "https://btech.com/en/p/samsung-galaxy-a18-128-gb-6-gb-4g-dual-sim-silver?offering_id=1a36ecd2-4ee1-4aee-a547-71ce1e93ed2a",
+          "checked_at": "2026-12-30",
+          "verified": true,
+          "match": "same_brand_full_model"
+        }
+      ]
+    },
+    {
+      "id": "samsung-galaxy-a07-128-4-black",
+      "name": "سامسونج جالاكسي A07 سعة 128 جيجا رام 4 — أسود",
+      "category": "موبايلات",
+      "model": "Galaxy A07 4G 128GB 4GB Black",
+      "verdict": "نون وبي تك نفس السعر تقريباً بفحص 30 ديسمبر (فرق جنيه واحد) — اختار على الشحن والضمان.",
+      "was": null,
+      "offers": [
+        {
+          "store": "نون",
+          "price": 11999,
+          "url": "https://www.noon.com/egypt-en/galaxy-a07-dual-sim-black-4gb-128gb-4g-middle-east-version/N70202444V/p/",
+          "checked_at": "2026-12-30",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "بي تك",
+          "price": 12000,
+          "url": "https://btech.com/en/p/5b726b61-7507-404f-9447-4dc0305f67f2?offering_id=ebbadf18-67fa-4925-8100-d9fc4be592e7",
+          "checked_at": "2026-12-30",
+          "verified": true,
+          "match": "same_brand_full_model"
+        }
+      ]
+    },
+    {
+      "id": "tefal-ey1308eg",
+      "name": "قلاية هوائية تيفال Easy Fry Essential سعة 3.5 لتر — أسود",
+      "category": "أجهزة منزلية",
+      "model": "EY1308EG",
+      "verdict": "راية الأرخص بفحص 30 ديسمبر لنفس الموديل بالظبط.",
+      "was": null,
+      "offers": [
+        {
+          "store": "راية",
+          "price": 4999,
+          "url": "https://www.rayashop.com/ar/tefal-easy-fry-essential-digital-air-fryer-35-liter-1500-watt-black-ey1308eg-ey1308eg-4b811598",
+          "checked_at": "2026-12-30",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "بي تك",
+          "price": 5249,
+          "url": "https://btech.com/en/p/tefal-easy-fry-essential-air-fryer-3-5-liters-1500-watt-black-ey1308eg",
+          "checked_at": "2026-12-30",
+          "verified": true,
+          "match": "same_brand_full_model"
+        }
+      ]
+    },
+    {
+      "id": "sharp-r-250mgr-bk2",
+      "name": "ميكروويف شارب بشواية 25 لتر — أسود",
+      "category": "أجهزة منزلية",
+      "model": "R-250MGR-BK2",
+      "verdict": "نون الأرخص بفحص 30 ديسمبر لنفس الموديل بالظبط، وباقي عنده وحدة واحدة وقت الفحص.",
+      "was": null,
+      "offers": [
+        {
+          "store": "نون",
+          "price": 9599,
+          "url": "https://www.noon.com/egypt-ar/microwave-grill-sharp-25-liter-900-watt-8-menus-r-250mgr-bk2-black-25-l-900-w-r-250mgr-bk2-black/N70158524V/p/?o=f958016bfff7335d",
+          "checked_at": "2026-12-30",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "بي تك",
+          "price": 9859,
+          "url": "https://btech.com/en/p/sharp-microwave-grill-25-liters-black-r-250mgr-bk2",
+          "checked_at": "2026-12-30",
+          "verified": true,
+          "match": "same_brand_full_model"
+        }
+      ]
+    },
+    {
+      "id": "moulinex-lm42x2eg",
+      "name": "خلاط مولينكس Blendforce سعة 2 لتر 800 وات — أبيض",
+      "category": "أجهزة منزلية",
+      "model": "LM42X2EG",
+      "verdict": "جوميا الأرخص بفحص 30 ديسمبر لنفس الموديل بالظبط، وباقي عنده وحدة واحدة وقت الفحص.",
+      "was": null,
+      "offers": [
+        {
+          "store": "جوميا",
+          "price": 3729,
+          "url": "https://www.jumia.com.eg/moulinex-blendfroce-blender-800-watts-jar-2-liters-2-speeds-and-pulse-xl-chopper-550-ml-ice-crush-powelix-blades-lm42x2eg-white-134044622.html",
+          "checked_at": "2026-12-30",
+          "verified": true,
+          "match": "same_brand_full_model"
+        },
+        {
+          "store": "بي تك",
+          "price": 4259,
+          "url": "https://btech.com/ar/p/moulinex-blendforce-countertop-blender-with-attachments-2-liters-800w-white-lm42x2eg",
+          "checked_at": "2026-12-30",
           "verified": true,
           "match": "same_brand_full_model"
         }
