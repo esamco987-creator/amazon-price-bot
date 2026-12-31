@@ -1,7 +1,7 @@
 """بوت النشر على فيسبوك: بيراقب قناة التليجرام وينشر كل بوست جديد على صفحة إيجي فون.
 
 - بيستخدم نسخة من جلسة Telethon (fbpost.session) عشان ما يتعارضش مع بوت التحويل.
-- بيحط البوستات في طابور وينشر بوست كل FB_GAP_MIN دقيقة (افتراضي 15) عشان فيسبوك ما يعتبرهاش سبام.
+- بيحط البوستات في طابور وينشر بوست كل FB_GAP_MIN دقيقة (افتراضي 120 = ساعتين) عشان فيسبوك ما يعتبرهاش سبام.
 - بيتجاهل البوست لو نفس المنتج اتنشر في آخر 24 ساعة (يعني الإعادات ما بتتنشرش تاني).
 - ساعات الهدوء (افتراضي 2-7 الصبح بتوقيت القاهرة): مفيش نشر.
 المطلوب في env.sh: API_ID, API_HASH, FB_PAGE_ID, FB_PAGE_TOKEN
@@ -24,7 +24,7 @@ API_HASH = os.environ["API_HASH"]
 PAGE_ID = os.environ["FB_PAGE_ID"]
 PAGE_TOKEN = os.environ["FB_PAGE_TOKEN"]
 CHANNEL = os.environ.get("FB_CHANNEL", "PromoCodeOnlain")
-GAP = float(os.environ.get("FB_GAP_MIN", "15")) * 60
+GAP = float(os.environ.get("FB_GAP_MIN", "120")) * 60
 QUIET = os.environ.get("FB_QUIET", "2-7")
 GRAPH = "https://graph.facebook.com/v21.0"
 MAX_AGE = float(os.environ.get("FB_MAX_AGE_H", "4")) * 3600
@@ -76,8 +76,12 @@ def quiet_now():
 
 def clean(text):
     t = (text or "").strip()
+    # لينكات «افتح في...» مختصرة ورا نص في تليجرام، على فيسبوك بتطلع ميتة: شيل سطورها
+    t = re.sub(r"(?m)^.*افتح في.*$\n?", "", t)
+    # لينك القناة بيتحط في آخر البوست أصلاً، شيل تكراره من النص
+    t = t.replace("📢 قناة عروض وخصومات:\n" + TG_LINK, "")
     t = re.sub(r"\n{3,}", "\n\n", t)
-    return t[:2000]
+    return t.strip()[:2000]
 
 
 PRICE_RE = re.compile(r"\d[\d,\.]*\s*(?:جنيه|ج\.م|EGP)|(?:جنيه|EGP)\s*\d", re.I)
