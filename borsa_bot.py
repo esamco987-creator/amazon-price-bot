@@ -6,11 +6,16 @@
 # التوكن من متغير البيئة BORSA_BOT_TOKEN (في ~/env.sh) — مش مكتوب هنا أبداً.
 # نسخة 2026-12-31: إصلاح 400 تليجرام (وصف الخطأ في اللوج + بديل نصي لو
 # الصورة فشلت + كابشن ≤1024)، العرض اللي يفشل 3 مرات يتشال ويتبلغ عصام،
-# وأسعار السلع من مصادر بديلة (مصراوي/البلد قبل مباشر) ومحاولة مرة/ساعة.
+# وأسعار السلع من مصادر بديلة (مصراوي/البلد قبل مباشر).
+# نسخة 2026-12-31.2: بوست الأسعار ما ينزلش ناقص أبداً — لازم القسمين
+# يكتملوا (دواجن ≥3 أصناف وسلع ≥8)، محاولة كل ربع ساعة من 9 صباحاً مع
+# حفظ القسم اللي اكتمل، ولو ما اكتملش لحد 20:00 ما ينشرش ويبلّغ عصام
+# مرة واحدة بالسبب. (سبب بوست 31/12 الناقص: الشرط القديم كان «أي قسم
+# يجيب بيانات ينشر»، فنزلت الدواجن بصنف واحد 22:32 واتقفل اليوم.)
 import os, json, time, urllib.request, urllib.parse, urllib.error, re, html
 from datetime import datetime, timezone, timedelta, date
 
-VERSION = "2026-12-31"
+VERSION = "2026-12-31.2"
 CAIRO = timezone(timedelta(hours=2))
 POST_GAP_MIN = 50
 MAX_PER_HOUR = 2
@@ -18,7 +23,11 @@ WINDOW_START_H = 9.5
 WINDOW_END_H = 22.5
 MAX_ATTEMPTS = 3          # العرض اللي يفشل كده يتشال من الطابور
 FAIL_COOLDOWN_SEC = 600   # بعد أي فشل نشر، استنى 10 دقايق قبل المحاولة الجاية
-PRICES_RETRY_SEC = 3600   # فشل الأسعار يتحاول مرة كل ساعة بالكتير
+PRICES_RETRY_SEC = 900    # الأسعار الناقصة تتحاول كل ربع ساعة لحد ما تكتمل
+PRICES_START_H = 9        # بوست الأسعار من 9 صباحاً أول ما يكتمل
+PRICES_CUTOFF_H = 20      # بعد 20:00 ما ينشرش أسعار اليوم خالص ويبلّغ عصام
+MIN_POULTRY_ITEMS = 3     # أقل عدد أصناف دواجن/بيض عشان القسم يعتبر كامل
+MIN_BASIC_ITEMS = 8       # أقل عدد سلع أساسية عشان القسم يعتبر كامل
 CAPTION_LIMIT = 1024      # حد كابشن الصورة في تليجرام
 TEXT_LIMIT = 4096         # حد الرسالة النصية في تليجرام
 BIG_MARKETS = ["كارفور", "هايبر وان", "فتح الله", "رنين", "بيم", "كازيون",
@@ -389,25 +398,22 @@ def main():
         except Exception as e:
             print("publish_tick error:", e, flush=True)
         try:
-            cairo = datetime.now(CAIRO)
-            today = cairo.strftime("%Y-%m-%d")
-            if (state.get("owner") and cairo.hour >= 9
-                    and state.get("prices_day") != today
-                    and time.time() - state.get("prices_last_attempt", 0)
-                    >= PRICES_RETRY_SEC):
-                if send_prices_draft(state):
-                    state["prices_day"] = today
-                    save_state(state)
+            prices_tick(state)
         except Exception as e:
             print("prices error:", e, flush=True)
 
 
 # ===== بورصة الأسعار: بوست أسعار السلع اليومي =====
-# ملحوظة 2026-12-31: موقع مباشر بقى يرد 403 على جلب المقال، وكان فشله
-# بيوقع بوست الأسعار كله وبيتكرر كل دورة. دلوقتي: مصادر بديلة بنفس
-# بيانات بوابة أسعار السلع (مصراوي/البلد)، وكل قسم لوحده، والمحاولة
-# مرة كل ساعة بالكتير.
+# قاعدة ثابتة (2026-12-31.2): البوست ما ينزلش ناقص أبداً. لازم قسم
+# الدواجن والبيض (≥3 أصناف) وقسم السلع الأساسية (≥8 أصناف) يكتملوا
+# مع بعض. المحاولة من 9 صباحاً وكل ربع ساعة، والقسم اللي اكتمل بيتحفظ
+# في الحالة فالمحاولة الجاية بتجيب الناقص بس. لو وصلنا 20:00 ولسه
+# ناقص، ما ينشرش أسعار اليوم خالص ويبلّغ عصام على الخاص مرة واحدة.
+# ملحوظة: موقع مباشر بيرد 403 على جلب المقال، فمصادر السلع مصراوي/البلد
+# قبله. وبحث الدواجن كان بيقف عند أول استعلام حتى لو نتايجه قديمة،
+# فدلوقتي الاستعلامين بيتجمعوا والأحدث الأول.
 import urllib.parse as _up
+from email.utils import parsedate_to_datetime
 
 
 def _news_links(query, domain):
@@ -429,6 +435,14 @@ def _news_links(query, domain):
     return out
 
 
+def _pub_ts(pubdate):
+    """تاريخ نشر الخبر كـtimestamp، أو 0 لو مش مقروء (الأحدث الأول)."""
+    try:
+        return parsedate_to_datetime(pubdate).timestamp()
+    except Exception:
+        return 0
+
+
 def _article_text(url):
     p = fetch(url, browser=True)
     return html.unescape(re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', p)))
@@ -444,14 +458,19 @@ BASIC_SOURCES = [
 
 
 def basic_prices():
-    """أسعار السلع الأساسية من أول مصدر شغال. فشل مصدر ما يوقعش الباقي."""
+    """أسعار السلع الأساسية من أول مصدر يطلع قسم كامل (≥8 أصناف)،
+    والأحدث الأول جوّه كل مصدر. لو ولا مصدر كمّل، يرجع أحسن اللي لقاه
+    (أقل من الحد) عشان الحالة تتسجل، والنشر بيتمنع فوق."""
+    best = []
     for query, domain in BASIC_SOURCES:
         try:
             links = _news_links(query, domain)
         except Exception as e:
             print(f"basic prices search failed ({domain}): {e}", flush=True)
             continue
-        for _t, url, _d in links[:3]:
+        links.sort(key=lambda x: _pub_ts(x[2]), reverse=True)
+        print(f"basic prices: {domain} links={len(links)}", flush=True)
+        for _t, url, _d in links[:5]:
             try:
                 text = _article_text(url)
             except Exception as e:
@@ -463,115 +482,219 @@ def basic_prices():
                 name = re.sub(r'\s+', ' ', name.replace(".", " ")).strip()
                 if name and name not in seen:
                     seen.add(name); items.append((name, price))
-            if len(items) >= 3:
+            print(f"basic prices: {domain} items={len(items)} {_d}",
+                  flush=True)
+            if len(items) >= MIN_BASIC_ITEMS:
                 return items
-    return []
-
-
-def poultry_prices():
-    """أسعار الدواجن والبيض من المال نيوز (بورصة الدواجن)."""
-    links = []
-    for query in ("أسعار الدواجن اليوم بورصة الدواجن المال",
-                  "أسعار الفراخ في بورصة الدواجن اليوم"):
-        try:
-            links = _news_links(query, "almalnews.com")
-        except Exception as e:
-            print(f"poultry search failed: {e}", flush=True)
-            links = []
-        if links:
-            break
-    best = []
-    for _t, url, _d in links[:4]:
-        try:
-            text = _article_text(url)
-        except Exception:
-            continue
-        pats = [
-            ("كيلو الفراخ البيضاء بالمزرعة", r'الفراخ[^.]{0,60}?بين\s*(\d+)\s*و\s*(\d+)\s*جنيه'),
-            ("كرتونة البيض الأبيض", r'البيض الأبيض[^0-9]{0,40}(\d+)'),
-            ("كرتونة البيض الأحمر", r'البيض الأحمر[^0-9]{0,40}(\d+)'),
-            ("كيلو الفراخ البلدي", r'الفراخ البلدي[^0-9]{0,50}(\d+)\s*جنيه'),
-            ("كيلو الفراخ الساسو", r'الساسو[^0-9]{0,50}(\d+)\s*جنيه'),
-        ]
-        out = []
-        for name, pat in pats:
-            m = re.search(pat, text)
-            if m:
-                val = f"{m.group(1)}-{m.group(2)}" if m.lastindex and m.lastindex > 1 else m.group(1)
-                out.append((name, val))
-        if len(out) > len(best):
-            best = out
+            if len(items) > len(best):
+                best = items
     return best
 
 
-def prices_post():
-    """بوست الأسعار، أو None لو مفيش ولا قسم جاب بيانات.
-    فشل قسم (دواجن/سلع) ما يوقعش القسم التاني."""
-    cairo = datetime.now(CAIRO)
+# أنماط الدواجن بصيغ المال نيوز المختلفة (اتفحصت على مقالات 29-31/12):
+# «الدواجن البيضاء من 80 إلى 85»، «الساسو 105 جنيه»، «البلدى حول 110»،
+# «الأمهات البيضاء 50 جنيهًا»، «بورصة الدواجن محمد عادل 70 جنيها»،
+# «منير السقا 73 جنيها للدواجن البيضاء».
+POULTRY_PATTERNS = [
+    ("كيلو الفراخ البيضاء",
+     r'(?:الدواجن|الفراخ) البيضاء[^0-9]{0,30}من\s*(\d+)\s*إلى\s*(\d+)'),
+    ("كيلو الفراخ البيضاء بالمزرعة",
+     r'الفراخ[^.]{0,60}?بين\s*(\d+)\s*و\s*(\d+)\s*جنيه'),
+    ("كيلو الفراخ الساسو", r'الساسو[^0-9]{0,30}(\d+)\s*جنيه'),
+    # «الدواجن البلدى حول 110 و110 جنيهات» — و(?!ة) بيمنع «البلدية نحو
+    # 360 مليون طائر» (رقم إنتاج مش سعر) اللي ظهر في مقال 31/12
+    ("كيلو الفراخ البلدي",
+     r'(?:الدواجن|الفراخ) البلد[يى](?!ة)[^0-9]{0,20}(\d+)\s*(?:و\s*\d+\s*)?جنيه'),
+    ("كرتونة البيض الأبيض", r'البيض الأبيض[^0-9]{0,40}(\d+)'),
+    ("كرتونة البيض الأحمر", r'البيض الأحمر[^0-9]{0,40}(\d+)'),
+    ("كيلو الأمهات البيضاء", r'الأمهات البيضاء[^0-9]{0,20}(\d+)\s*جنيه'),
+    ("كيلو البيضاء بورصة محمد عادل",
+     r'بورصة الدواجن\s*[«"]?محمد عادل[»"]?\s*(\d+)\s*جنيه'),
+    ("كيلو البيضاء بورصة منير السقا",
+     r'منير السقا\s*(\d+)\s*جنيه'),
+]
+
+
+def poultry_prices():
+    """أسعار الدواجن والبيض من المال نيوز (بورصة الدواجن). الاستعلامين
+    بيتجمعوا والأحدث الأول، وأول مقال يطلع قسم كامل (≥3) يكفي؛ لو ولا
+    مقال كمّل يرجع اللي طلع من أحدث مقال (النشر بيتمنع فوق)."""
+    links, seen_urls = [], set()
+    for query in ("أسعار الدواجن اليوم بورصة الدواجن المال",
+                  "أسعار الفراخ في بورصة الدواجن اليوم"):
+        try:
+            found = _news_links(query, "almalnews.com")
+        except Exception as e:
+            print(f"poultry search failed: {e}", flush=True)
+            found = []
+        for item in found:
+            if item[1] not in seen_urls:
+                seen_urls.add(item[1]); links.append(item)
+    links.sort(key=lambda x: _pub_ts(x[2]), reverse=True)
+    print(f"poultry prices: links={len(links)}", flush=True)
+    newest_items = []
+    for i, (_t, url, _d) in enumerate(links[:5]):
+        try:
+            text = _article_text(url)
+        except Exception as e:
+            print(f"poultry article failed: {e}", flush=True)
+            continue
+        out, seen_names = [], set()
+        for name, pat in POULTRY_PATTERNS:
+            m = re.search(pat, text)
+            if m and name not in seen_names:
+                nums = [int(g) for g in m.groups() if g]
+                if not all(20 <= n <= 500 for n in nums):
+                    continue      # رقم بره نطاق أسعار الدواجن/البيض
+                seen_names.add(name)
+                val = (f"{m.group(1)}-{m.group(2)}"
+                       if m.lastindex and m.lastindex > 1 else m.group(1))
+                out.append((name, val))
+        print(f"poultry prices: items={len(out)} {_d}", flush=True)
+        if i == 0:
+            newest_items = out
+        if len(out) >= MIN_POULTRY_ITEMS:
+            return out
+    return newest_items
+
+
+def collect_prices(state, now=None):
+    """يجمّع قسمي الأسعار مع حفظ اللي اكتمل في حالة اليوم، فالمحاولة
+    الجاية بتجيب الناقص بس ومش بتعيد اللي نجح. يرجع
+    (دواجن, سلع, كامل؟, وصف الناقص)."""
+    now = now or datetime.now(CAIRO)
+    today = now.strftime("%Y-%m-%d")
+    cache = state.get("prices_cache") or {}
+    if cache.get("day") != today:
+        cache = {"day": today, "poultry": [], "basic": []}
+    pol = [tuple(x) for x in cache.get("poultry", [])]
+    bas = [tuple(x) for x in cache.get("basic", [])]
+    if len(pol) < MIN_POULTRY_ITEMS:
+        try:
+            got = poultry_prices()
+        except Exception as e:
+            print("poultry prices failed:", e, flush=True)
+            got = []
+        if len(got) > len(pol):
+            pol = got
+    if len(bas) < MIN_BASIC_ITEMS:
+        try:
+            got = basic_prices()
+        except Exception as e:
+            print("basic prices failed:", e, flush=True)
+            got = []
+        if len(got) > len(bas):
+            bas = got
+    cache["poultry"] = [list(x) for x in pol]
+    cache["basic"] = [list(x) for x in bas]
+    state["prices_cache"] = cache
+    missing = []
+    if len(pol) < MIN_POULTRY_ITEMS:
+        missing.append(f"الدواجن والبيض {len(pol)} صنف بس "
+                       f"(المطلوب {MIN_POULTRY_ITEMS} على الأقل)")
+    if len(bas) < MIN_BASIC_ITEMS:
+        missing.append(f"السلع الأساسية {len(bas)} صنف بس "
+                       f"(المطلوب {MIN_BASIC_ITEMS} على الأقل)")
+    save_state(state)
+    return pol, bas, not missing, "، ".join(missing)
+
+
+def build_prices_text(pol, bas, now=None):
+    cairo = now or datetime.now(CAIRO)
     days = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
-    lines = [f"📊 بورصة الأسعار — {days[cairo.weekday()]} {cairo.day}/{cairo.month}/{cairo.year}", ""]
-    got = False
-    try:
-        pol = poultry_prices()
-    except Exception as e:
-        print("poultry prices failed:", e, flush=True)
-        pol = []
-    if pol:
-        got = True
-        lines.append("🍗 الدواجن والبيض:")
-        lines += [f"• {n}: {p} جنيه" for n, p in pol]
-        lines.append("")
-    try:
-        bas = basic_prices()
-    except Exception as e:
-        print("basic prices failed:", e, flush=True)
-        bas = []
-    if bas:
-        got = True
-        lines.append("🍚 السلع الأساسية:")
-        lines += [f"• {n}: {p} جنيه" for n, p in bas]
-        lines.append("")
-    if not got:
-        return None
-    lines += ["المصدر: بوابة أسعار السلع (مركز معلومات مجلس الوزراء) وبورصة الدواجن",
+    lines = [f"📊 بورصة الأسعار — {days[cairo.weekday()]} {cairo.day}/{cairo.month}/{cairo.year}", "",
+             "🍗 الدواجن والبيض:"]
+    lines += [f"• {n}: {p} جنيه" for n, p in pol]
+    lines += ["", "🍚 السلع الأساسية:"]
+    lines += [f"• {n}: {p} جنيه" for n, p in bas]
+    lines += ["", "المصدر: بوابة أسعار السلع (مركز معلومات مجلس الوزراء) وبورصة الدواجن",
               "الأسعار متوسطات استرشادية وبتختلف من منطقة لمنطقة",
               "", "📊 بورصة أسعار وعروض مصر — اشترك عشان يوصلك سعر كل يوم"]
     return "\n".join(lines)[:TEXT_LIMIT]
 
 
-def send_prices_draft(state, force=False):
-    """يبعت بوست أسعار اليوم. المحاولة التلقائية مرة كل ساعة بالكتير
-    (force=True لأمر /prices اليدوي). يرجع True لو اتبعت فعلاً."""
-    now = time.time()
-    if not force and now - state.get("prices_last_attempt", 0) < PRICES_RETRY_SEC:
+def prices_post(state=None, now=None):
+    """نص بوست الأسعار لو القسمين كاملين، أو None لو ناقص أي قسم.
+    مفيش نشر جزئي أبداً."""
+    state = state if state is not None else {}
+    pol, bas, complete, _missing = collect_prices(state, now)
+    if not complete:
+        return None
+    return build_prices_text(pol, bas, now)
+
+
+def send_prices_draft(state, force=False, now=None):
+    """يبعت بوست أسعار اليوم بس لو كامل. المحاولة التلقائية كل ربع ساعة
+    بالكتير ومن 9 لـ20:00؛ force=True لأمر /prices اليدوي (بيعدّي التوقيت
+    بس مش بيعدّي الاكتمال أبداً). يرجع True لو اتبعت فعلاً."""
+    now = now or datetime.now(CAIRO)
+    if force and state.get("prices_day") == now.strftime("%Y-%m-%d"):
+        _notify_owner(state, "بوست أسعار النهاردة نزل خلاص ✅ مش هنشره تاني")
         return False
-    state["prices_last_attempt"] = now
+    if not force and time.time() - state.get("prices_last_attempt", 0) \
+            < PRICES_RETRY_SEC:
+        return False
+    state["prices_last_attempt"] = time.time()
     save_state(state)
-    try:
-        text = prices_post()
-    except Exception as e:
-        print("prices failed:", e, flush=True)
+    pol, bas, complete, missing = collect_prices(state, now)
+    if not complete:
+        state["prices_last_status"] = missing
+        save_state(state)
+        print(f"prices incomplete, not publishing: {missing}", flush=True)
+        if force:
+            _notify_owner(
+                state,
+                f"بوست الأسعار لسه ناقص وما نشرتش حاجة ❌\nالناقص: {missing}\n"
+                f"هحاول لوحدي كل ربع ساعة لحد الساعة {PRICES_CUTOFF_H}:00، "
+                "وأول ما يكتمل هينزل.")
         return False
-    if not text:
-        print("prices failed: no data from any source, retry in 1h", flush=True)
-        return False
+    text = build_prices_text(pol, bas, now)
     try:
         if state.get("auto", True):
             api("sendMessage", chat_id=CHANNEL, text=text)
-            _notify_owner(state, "نزل لوحده ✅ بوست الأسعار")
-            return True
-        key = "prices-" + datetime.now(CAIRO).strftime("%Y%m%d%H%M")
-        state["pending"][key] = {"text_only": True, "text": text, "market": ""}
-        save_state(state)
-        kb = {"inline_keyboard": [[
-            {"text": "✅ انشر في القناة", "callback_data": "pub:" + key},
-            {"text": "❌ ارفض", "callback_data": "rej:" + key}]]}
-        api("sendMessage", chat_id=state["owner"], text=text,
-            reply_markup=json.dumps(kb))
-        return True
+            _notify_owner(state, "نزل لوحده ✅ بوست الأسعار (كامل: دواجن وسلع)")
+        else:
+            key = "prices-" + now.strftime("%Y%m%d%H%M")
+            state["pending"][key] = {"text_only": True, "text": text,
+                                     "market": ""}
+            save_state(state)
+            kb = {"inline_keyboard": [[
+                {"text": "✅ انشر في القناة", "callback_data": "pub:" + key},
+                {"text": "❌ ارفض", "callback_data": "rej:" + key}]]}
+            api("sendMessage", chat_id=state["owner"], text=text,
+                reply_markup=json.dumps(kb))
     except Exception as e:
         print("prices publish failed:", e, flush=True)
         return False
+    state["prices_day"] = now.strftime("%Y-%m-%d")
+    save_state(state)
+    return True
+
+
+def prices_tick(state, now=None):
+    """دورة أسعار اليوم: من 9 صباحاً محاولة كل ربع ساعة لحد الاكتمال
+    والنشر، وبعد 20:00 ممنوع النشر ويتبلّغ عصام مرة واحدة بالسبب."""
+    if not state.get("owner"):
+        return False
+    now = now or datetime.now(CAIRO)
+    today = now.strftime("%Y-%m-%d")
+    if state.get("prices_day") == today or now.hour < PRICES_START_H:
+        return False
+    if now.hour >= PRICES_CUTOFF_H:
+        if state.get("prices_notified_day") != today:
+            state["prices_notified_day"] = today
+            save_state(state)
+            reason = state.get("prices_last_status") or \
+                "المصادر ما جابتش بيانات كاملة"
+            _notify_owner(
+                state,
+                f"بوست أسعار النهاردة ما نزلش ❌\n"
+                f"حاولت من الساعة {PRICES_START_H} الصبح لحد "
+                f"{PRICES_CUTOFF_H}:00 والبيانات ما اكتملتش: {reason}.\n"
+                "ما نشرتوش ناقص، وهحاول بكرة من 9 الصبح.")
+            print(f"prices cutoff {today}: {reason}", flush=True)
+        return False
+    return send_prices_draft(state, now=now)
 
 
 if __name__ == "__main__":
