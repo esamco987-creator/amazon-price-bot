@@ -11,6 +11,10 @@
 # ألبومات 10 صور) مش بصورة غلاف ولينك، بطلب عصام. الصور بتتنزل وتترفع
 # ملفات (مش لينكات، عشان .jfif ونوع المحتوى كانوا بيوقعوا sendPhoto بـ400)،
 # والكابشن من غير لينك المجلة. النص باللينك احتياطي بس لو الصور فشلت كلها.
+# نسخة 2027-01-01.2: تحت كل بوست في القناة زرارين لقناة «عروض
+# وخصومات» وقناة الذهب، بطلب عصام. الألبوم ما بياخدش أزرار في
+# تليجرام، فبعد ألبومات العرض بتتبعت رسالة صغيرة تحتها الزرارين؛
+# الصورة الواحدة والبوست النصي بياخدوا الزرارين عليهم مباشرة.
 # نسخة 2026-12-31.2: بوست الأسعار ما ينزلش ناقص أبداً — لازم القسمين
 # يكتملوا (دواجن ≥3 أصناف وسلع ≥8)، محاولة كل ربع ساعة من 9 صباحاً مع
 # حفظ القسم اللي اكتمل، ولو ما اكتملش لحد 20:00 ما ينشرش ويبلّغ عصام
@@ -19,7 +23,7 @@
 import os, json, time, urllib.request, urllib.parse, urllib.error, re, html
 from datetime import datetime, timezone, timedelta, date
 
-VERSION = "2027-01-01"
+VERSION = "2027-01-01.2"
 CAIRO = timezone(timedelta(hours=2))
 POST_GAP_MIN = 50
 MAX_PER_HOUR = 2
@@ -41,6 +45,14 @@ BIG_MARKETS = ["كارفور", "هايبر وان", "فتح الله", "رنين
 
 TOKEN = os.environ.get("BORSA_BOT_TOKEN", "")
 CHANNEL = "@BorsaMasrOffers"
+# زرارين تحت كل بوست في القناة (بطلب عصام 2027-01-01)
+CHANNEL_BUTTONS = {"inline_keyboard": [
+    [{"text": "🔥 عروض وخصومات", "url": "https://t.me/PromoCodeOnlain"}],
+    [{"text": "🪙 أسعار الذهب والدولار", "url": "https://t.me/GoldDollaregypt"}]]}
+
+
+def _buttons_markup():
+    return json.dumps(CHANNEL_BUTTONS)
 BASE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(BASE, "borsa_state.json")
 SOURCE = "https://www.wowdeals.me/ar/eg/catalogs"
@@ -316,11 +328,13 @@ def _download_image(url):
     return f"page.{ext}", data, ctype
 
 
-def _send_images(chat_id, c, urls, start, caption, preview=False):
+def _send_images(chat_id, c, urls, start, caption, preview=False,
+                 reply_markup=None):
     """يبعت صور المجلة من أول start، ألبوم كل 10 صور والكابشن على أول
     ألبوم. يرجع عدد الصور اللي اتبعتت. في المعاينة (preview) بيبعت أول
     ألبوم بس. لو وقف في النص، c['sent_pages'] بيقول وصلنا لفين عشان
-    المحاولة الجاية تكمل من غير تكرار اللي نزل."""
+    المحاولة الجاية تكمل من غير تكرار اللي نزل. reply_markup بيتركب
+    بس لو اللي هيتبعت صورة واحدة (sendPhoto بياخد أزرار، الألبوم لا)."""
     sent = 0
     chunks = [urls[i:i + ALBUM_MAX]
               for i in range(start, len(urls), ALBUM_MAX)]
@@ -349,9 +363,11 @@ def _send_images(chat_id, c, urls, start, caption, preview=False):
                 c["sent_pages"] = start + (ci + 1) * ALBUM_MAX
             continue
         if len(files) == 1:
-            api_upload("sendPhoto",
-                       {"chat_id": chat_id, "caption": caption if ci == 0
-                        else f"تكملة عروض {c.get('market') or ''} 👇"},
+            fields = {"chat_id": chat_id, "caption": caption if ci == 0
+                      else f"تكملة عروض {c.get('market') or ''} 👇"}
+            if reply_markup and len(chunks) == 1:
+                fields["reply_markup"] = reply_markup
+            api_upload("sendPhoto", fields,
                        [("photo", files[0][1], files[0][2], files[0][3])])
         else:
             if ci > 0:
@@ -367,24 +383,38 @@ def _send_images(chat_id, c, urls, start, caption, preview=False):
     return sent
 
 
-def _send_card(chat_id, c, reply_markup=None, preview=False):
+def _send_card(chat_id, c, reply_markup=None, preview=False,
+               channel_buttons=False):
     """يبعت العرض بالصور نفسها: كل صفحات المجلة ألبومات والكابشن من
     غير لينك. لو الصور فشلت كلها قبل ما أي صورة تنزل، يبعت البديل
     النصي باللينك ويسجل السبب الحقيقي، بدل ما البوست يضيع. لو فشل
     بعد ما جزء نزل، بيرمي الخطأ عشان المحاولة الجاية تكمل من
-    c['sent_pages'] من غير تكرار."""
+    c['sent_pages'] من غير تكرار.
+    channel_buttons=True (النشر في القناة بس، مش المعاينة): زرارين
+    قناة العروض وقناة الذهب تحت البوست. النصي والصورة الواحدة
+    بياخدوهم عليهم مباشرة، والألبومات بتتبعها رسالة صغيرة بالزرارين
+    لأن sendMediaGroup ما بياخدش أزرار."""
+    buttons = _buttons_markup() if channel_buttons else None
+    markup = reply_markup or buttons
     if c.get("text_only"):
         params = {"chat_id": chat_id, "text": c["text"][:TEXT_LIMIT]}
-        if reply_markup:
-            params["reply_markup"] = reply_markup
+        if markup:
+            params["reply_markup"] = markup
         return api("sendMessage", **params)
     urls = catalog_images(c)
     start = 0 if preview else int(c.get("sent_pages") or 0)
+    if buttons and urls and start >= len(urls):
+        # الصور نزلت كلها في محاولة قبل كده ووقفنا عند رسالة الزرارين:
+        # نبعتها هي بس، من غير إعادة أي صورة
+        return api("sendMessage", chat_id=chat_id,
+                   text="👇 تابع قنواتنا التانية:", reply_markup=buttons)
     caption = (f"تكملة عروض {c.get('market') or ''} 👇" if start
                else post_text(c, CAPTION_LIMIT, pages=len(urls)))
+    remaining = len(urls) - start
     try:
         sent = _send_images(chat_id, c, urls, start, caption,
-                            preview=preview)
+                            preview=preview,
+                            reply_markup=buttons if remaining == 1 else None)
         if sent == 0:
             raise ValueError("ولا صورة اتبعتت")
     except Exception as e:
@@ -394,8 +424,8 @@ def _send_card(chat_id, c, reply_markup=None, preview=False):
               f"{c.get('link','')}", flush=True)
         params = {"chat_id": chat_id,
                   "text": post_text(c, TEXT_LIMIT, include_link=True)}
-        if reply_markup:
-            params["reply_markup"] = reply_markup
+        if markup:
+            params["reply_markup"] = markup
         return api("sendMessage", **params)
     if reply_markup:
         # الألبوم ما بياخدش أزرار، فالأزرار في رسالة لوحدها بعده
@@ -403,6 +433,12 @@ def _send_card(chat_id, c, reply_markup=None, preview=False):
                 f"{len(urls)} — النشر هينزّل المجلة كاملة بالصور")
         return api("sendMessage", chat_id=chat_id, text=note,
                    reply_markup=reply_markup)
+    if buttons and remaining != 1:
+        # الألبومات نزلت، والزرارين في رسالة صغيرة تحتها على طول.
+        # لو الرسالة دي فشلت، sent_pages واصل للآخر والمحاولة الجاية
+        # هتبعت الزرارين بس (الفرع اللي فوق) من غير تكرار الصور.
+        return api("sendMessage", chat_id=chat_id,
+                   text="👇 تابع قنواتنا التانية:", reply_markup=buttons)
     return None
 
 
@@ -414,7 +450,7 @@ def send_draft(owner, c):
 
 
 def publish_card(state, c):
-    _send_card(CHANNEL, c)
+    _send_card(CHANNEL, c, channel_buttons=True)
 
 
 def check_new(state):
@@ -844,7 +880,8 @@ def send_prices_draft(state, force=False, now=None):
     text = build_prices_text(pol, bas, now)
     try:
         if state.get("auto", True):
-            api("sendMessage", chat_id=CHANNEL, text=text)
+            api("sendMessage", chat_id=CHANNEL, text=text,
+                reply_markup=_buttons_markup())
             _notify_owner(state, "نزل لوحده ✅ بوست الأسعار (كامل: دواجن وسلع)")
         else:
             key = "prices-" + now.strftime("%Y%m%d%H%M")
