@@ -7,6 +7,10 @@
 # نسخة 2026-12-31: إصلاح 400 تليجرام (وصف الخطأ في اللوج + بديل نصي لو
 # الصورة فشلت + كابشن ≤1024)، العرض اللي يفشل 3 مرات يتشال ويتبلغ عصام،
 # وأسعار السلع من مصادر بديلة (مصراوي/البلد قبل مباشر).
+# نسخة 2027-01-01: عروض الماركتات تنزل بالصور نفسها (كل صفحات المجلة
+# ألبومات 10 صور) مش بصورة غلاف ولينك، بطلب عصام. الصور بتتنزل وتترفع
+# ملفات (مش لينكات، عشان .jfif ونوع المحتوى كانوا بيوقعوا sendPhoto بـ400)،
+# والكابشن من غير لينك المجلة. النص باللينك احتياطي بس لو الصور فشلت كلها.
 # نسخة 2026-12-31.2: بوست الأسعار ما ينزلش ناقص أبداً — لازم القسمين
 # يكتملوا (دواجن ≥3 أصناف وسلع ≥8)، محاولة كل ربع ساعة من 9 صباحاً مع
 # حفظ القسم اللي اكتمل، ولو ما اكتملش لحد 20:00 ما ينشرش ويبلّغ عصام
@@ -15,7 +19,7 @@
 import os, json, time, urllib.request, urllib.parse, urllib.error, re, html
 from datetime import datetime, timezone, timedelta, date
 
-VERSION = "2026-12-31.2"
+VERSION = "2027-01-01"
 CAIRO = timezone(timedelta(hours=2))
 POST_GAP_MIN = 50
 MAX_PER_HOUR = 2
@@ -29,6 +33,8 @@ PRICES_CUTOFF_H = 20      # بعد 20:00 ما ينشرش أسعار اليوم �
 MIN_POULTRY_ITEMS = 3     # أقل عدد أصناف دواجن/بيض عشان القسم يعتبر كامل
 MIN_BASIC_ITEMS = 8       # أقل عدد سلع أساسية عشان القسم يعتبر كامل
 CAPTION_LIMIT = 1024      # حد كابشن الصورة في تليجرام
+ALBUM_MAX = 10           # أقصى صور في ألبوم تليجرام الواحد
+PHOTO_MAX_BYTES = 10 * 1024 * 1024   # حد حجم الصورة في تليجرام
 TEXT_LIMIT = 4096         # حد الرسالة النصية في تليجرام
 BIG_MARKETS = ["كارفور", "هايبر وان", "فتح الله", "رنين", "بيم", "كازيون",
                "أولاد رجب", "المحلاوي", "سبينس", "لولو", "مترو"]
@@ -65,6 +71,38 @@ def api(method, **params):
             body = {}
         raise TelegramError(body.get("error_code", e.code),
                             body.get("description") or str(e)) from None
+    if not res.get("ok", True):
+        raise TelegramError(res.get("error_code"), res.get("description", ""))
+    return res
+
+
+def api_upload(method, fields, files):
+    """رفع ملفات لتليجرام (multipart). files: قائمة
+    (اسم الحقل, اسم الملف, البايتات, نوع المحتوى). الرفع كملف بيعدي
+    مشاكل إرسال لينك الصورة (تليجرام كان بيرفض .jfif/نوع المحتوى بـ400)."""
+    boundary = "borsa" + str(int(time.time() * 1000))
+    body = b""
+    for k, v in fields.items():
+        body += (f"--{boundary}\r\nContent-Disposition: form-data; "
+                 f'name="{k}"\r\n\r\n{v}\r\n').encode()
+    for field, filename, data, ctype in files:
+        body += (f"--{boundary}\r\nContent-Disposition: form-data; "
+                 f'name="{field}"; filename="{filename}"\r\n'
+                 f"Content-Type: {ctype}\r\n\r\n").encode() + data + b"\r\n"
+    body += f"--{boundary}--\r\n".encode()
+    req = urllib.request.Request(
+        f"{API}/{method}", data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    try:
+        with urllib.request.urlopen(req, timeout=180) as r:
+            res = json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            err = json.loads(e.read().decode("utf-8", "ignore"))
+        except Exception:
+            err = {}
+        raise TelegramError(err.get("error_code", e.code),
+                            err.get("description") or str(e)) from None
     if not res.get("ok", True):
         raise TelegramError(res.get("error_code"), res.get("description", ""))
     return res
@@ -108,11 +146,17 @@ def parse(page):
     return out
 
 
-def post_text(c, limit=TEXT_LIMIT):
+def post_text(c, limit=TEXT_LIMIT, include_link=False, pages=0):
     """نص البوست مقصوص على الحد المطلوب (1024 للكابشن، 4096 للنص).
-    القص من العنوان/اسم الماركت بس، واللينك والتذييل يفضلوا كاملين."""
-    footer = ["", "شوف المجلة كاملة بالأسعار 👇", c.get("link", ""),
-              "", "📊 بورصة أسعار وعروض مصر — اشترك عشان يوصلك جديد العروض أول بأول"]
+    الكابشن من غير لينك المجلة (الصور نفسها هي البوست، بطلب عصام)؛
+    اللينك بيظهر بس في البديل النصي لو الصور فشلت. القص من
+    العنوان/اسم الماركت بس، والتذييل يفضل كامل."""
+    footer = [""]
+    if include_link:
+        footer += ["شوف المجلة كاملة بالأسعار 👇", c.get("link", ""), ""]
+    elif pages > 1:
+        footer += [f"📄 المجلة كاملة {pages} صورة في البوست 👇", ""]
+    footer += ["📊 بورصة أسعار وعروض مصر — اشترك عشان يوصلك جديد العروض أول بأول"]
     period_line = f"📅 العرض ساري: {c['period']}" if c.get("period") else None
     fixed = "\n".join(([period_line] if period_line else []) + footer)
     head_budget = limit - len(fixed) - 2  # سطرين: الماركت + العنوان
@@ -190,34 +234,183 @@ def save_state(s):
     os.replace(tmp, STATE)
 
 
-def _send_card(chat_id, c, reply_markup=None):
-    """يبعت كارت العرض صورة+كابشن، ولو تليجرام رفض الصورة (لينك صورة
-    ميت/نوع غلط/حجم) يبعت نفس المحتوى نص بس بدل ما البوست يضيع."""
+def catalog_images(c):
+    """كل صور صفحات المجلة من صفحة العرض على wowdeals
+    (JSON اسمه catalog-sources جوّه الصفحة). لو معرفناش نجيبها،
+    نرجع بصورة الغلاف لوحدها بدل ما البوست يضيع."""
+    try:
+        page = fetch(c["link"], browser=True)
+        m = re.search(r'id="catalog-sources">(.*?)</script>', page, re.S)
+        urls = json.loads(m.group(1)) if m else []
+    except Exception as e:
+        print(f"catalog images fetch failed ({e}): {c.get('link','')}",
+              flush=True)
+        urls = []
+    out, seen = [], set()
+    for u in urls:
+        u = html.unescape(str(u)).strip()
+        if u and u not in seen and re.search(
+                r'\.(jpe?g|jfif|png|webp)(\?|$)', u, re.I):
+            seen.add(u); out.append(u)
+    if not out and c.get("cover"):
+        out = [c["cover"]]
+    return out
+
+
+def _image_kind(data):
+    """نوع الصورة الحقيقي من بايتاتها (الامتداد مش مضمون: .jfif مثلاً
+    بايتاته JPEG وتليجرام بيرفضه كلينك). يرجع (امتداد, نوع) أو None."""
+    if data[:3] == b"\xff\xd8\xff":
+        return "jpg", "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png", "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp", "image/webp"
+    return None
+
+
+def _image_size(data, ext):
+    """(العرض, الارتفاع) من هيدر JPEG/PNG، أو (0, 0) لو مش مقروء.
+    تليجرام بيرفض صورة مجموع أبعادها >10000 أو نسبتها >20:1."""
+    try:
+        if ext == "png":
+            return (int.from_bytes(data[16:20], "big"),
+                    int.from_bytes(data[20:24], "big"))
+        if ext == "jpg":
+            i = 2
+            while i + 9 < len(data):
+                if data[i] != 0xFF:
+                    i += 1; continue
+                marker = data[i + 1]
+                if marker in (0xC0, 0xC1, 0xC2):
+                    return (int.from_bytes(data[i + 7:i + 9], "big"),
+                            int.from_bytes(data[i + 5:i + 7], "big"))
+                if marker in (0xD8, 0xD9) or 0xD0 <= marker <= 0xD7:
+                    i += 2; continue
+                i += 2 + int.from_bytes(data[i + 2:i + 4], "big")
+    except Exception:
+        pass
+    return 0, 0
+
+
+def _download_image(url):
+    """ينزّل صورة ويتحقق إنها صورة حقيقية في حدود تليجرام.
+    يرجع (اسم ملف, بايتات, نوع) أو يرمي استثناء بالسبب."""
+    req = urllib.request.Request(url, headers={
+        "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                       "AppleWebKit/537.36 (KHTML, like Gecko) "
+                       "Chrome/120.0.0.0 Safari/537.36"),
+        "Accept-Language": "ar-EG,ar;q=0.9,en;q=0.8",
+    })
+    with urllib.request.urlopen(req, timeout=60) as r:
+        data = r.read(PHOTO_MAX_BYTES + 1)
+    if len(data) > PHOTO_MAX_BYTES:
+        raise ValueError(f"الصورة أكبر من 10MB ({len(data)} بايت)")
+    kind = _image_kind(data)
+    if not kind:
+        raise ValueError("الملف اللي نزل مش صورة JPEG/PNG/WebP")
+    ext, ctype = kind
+    w, h = _image_size(data, ext)
+    if w and h and (w + h > 10000 or max(w, h) > 20 * min(w, h)):
+        raise ValueError(f"أبعاد الصورة بره حدود تليجرام ({w}x{h})")
+    return f"page.{ext}", data, ctype
+
+
+def _send_images(chat_id, c, urls, start, caption, preview=False):
+    """يبعت صور المجلة من أول start، ألبوم كل 10 صور والكابشن على أول
+    ألبوم. يرجع عدد الصور اللي اتبعتت. في المعاينة (preview) بيبعت أول
+    ألبوم بس. لو وقف في النص، c['sent_pages'] بيقول وصلنا لفين عشان
+    المحاولة الجاية تكمل من غير تكرار اللي نزل."""
+    sent = 0
+    chunks = [urls[i:i + ALBUM_MAX]
+              for i in range(start, len(urls), ALBUM_MAX)]
+    if preview:
+        chunks = chunks[:1]
+    for ci, chunk in enumerate(chunks):
+        files, media = [], []
+        for url in chunk:
+            try:
+                filename, data, ctype = _download_image(url)
+            except Exception as e:
+                print(f"image download failed ({e}): {url}", flush=True)
+                continue
+            field = f"file{len(files)}"
+            files.append((field, filename, data, ctype))
+            item = {"type": "photo", "media": f"attach://{field}"}
+            if ci == 0 and not media:
+                item["caption"] = caption
+            media.append(item)
+        if not files:
+            if sent == 0 and ci == 0:
+                raise ValueError("ولا صورة من صور المجلة نزلت")
+            print(f"album {ci + 1}: كل صوره فشلت، بنكمل اللي بعده",
+                  flush=True)
+            if not preview:
+                c["sent_pages"] = start + (ci + 1) * ALBUM_MAX
+            continue
+        if len(files) == 1:
+            api_upload("sendPhoto",
+                       {"chat_id": chat_id, "caption": caption if ci == 0
+                        else f"تكملة عروض {c.get('market') or ''} 👇"},
+                       [("photo", files[0][1], files[0][2], files[0][3])])
+        else:
+            if ci > 0:
+                media[0]["caption"] = f"تكملة عروض {c.get('market') or ''} 👇"
+            api_upload("sendMediaGroup",
+                       {"chat_id": chat_id, "media": json.dumps(media)},
+                       files)
+        sent += len(files)
+        if not preview:
+            c["sent_pages"] = min(len(urls), start + (ci + 1) * ALBUM_MAX)
+        if ci + 1 < len(chunks):
+            time.sleep(1)
+    return sent
+
+
+def _send_card(chat_id, c, reply_markup=None, preview=False):
+    """يبعت العرض بالصور نفسها: كل صفحات المجلة ألبومات والكابشن من
+    غير لينك. لو الصور فشلت كلها قبل ما أي صورة تنزل، يبعت البديل
+    النصي باللينك ويسجل السبب الحقيقي، بدل ما البوست يضيع. لو فشل
+    بعد ما جزء نزل، بيرمي الخطأ عشان المحاولة الجاية تكمل من
+    c['sent_pages'] من غير تكرار."""
     if c.get("text_only"):
         params = {"chat_id": chat_id, "text": c["text"][:TEXT_LIMIT]}
         if reply_markup:
             params["reply_markup"] = reply_markup
         return api("sendMessage", **params)
+    urls = catalog_images(c)
+    start = 0 if preview else int(c.get("sent_pages") or 0)
+    caption = (f"تكملة عروض {c.get('market') or ''} 👇" if start
+               else post_text(c, CAPTION_LIMIT, pages=len(urls)))
     try:
-        params = {"chat_id": chat_id, "photo": c["cover"],
-                  "caption": post_text(c, CAPTION_LIMIT)}
-        if reply_markup:
-            params["reply_markup"] = reply_markup
-        return api("sendPhoto", **params)
-    except TelegramError as e:
-        print(f"photo failed ({e}), falling back to text: {c.get('link','')}",
-              flush=True)
-        params = {"chat_id": chat_id, "text": post_text(c, TEXT_LIMIT)}
+        sent = _send_images(chat_id, c, urls, start, caption,
+                            preview=preview)
+        if sent == 0:
+            raise ValueError("ولا صورة اتبعتت")
+    except Exception as e:
+        if start or int(c.get("sent_pages") or 0) > start:
+            raise   # جزء نزل خلاص: نكمل بعدين، مش بوست نصي مكرر
+        print(f"images failed ({e}), falling back to text: "
+              f"{c.get('link','')}", flush=True)
+        params = {"chat_id": chat_id,
+                  "text": post_text(c, TEXT_LIMIT, include_link=True)}
         if reply_markup:
             params["reply_markup"] = reply_markup
         return api("sendMessage", **params)
+    if reply_markup:
+        # الألبوم ما بياخدش أزرار، فالأزرار في رسالة لوحدها بعده
+        note = (f"👆 معاينة أول {min(ALBUM_MAX, len(urls))} صورة من "
+                f"{len(urls)} — النشر هينزّل المجلة كاملة بالصور")
+        return api("sendMessage", chat_id=chat_id, text=note,
+                   reply_markup=reply_markup)
+    return None
 
 
 def send_draft(owner, c):
     kb = {"inline_keyboard": [[
         {"text": "✅ انشر في القناة", "callback_data": "pub:" + c["link"][-60:]},
         {"text": "❌ ارفض", "callback_data": "rej:" + c["link"][-60:]}]]}
-    _send_card(owner, c, reply_markup=json.dumps(kb))
+    _send_card(owner, c, reply_markup=json.dumps(kb), preview=True)
 
 
 def publish_card(state, c):
