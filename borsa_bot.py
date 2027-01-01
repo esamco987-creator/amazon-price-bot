@@ -15,6 +15,10 @@
 # وخصومات» وقناة الذهب، بطلب عصام. الألبوم ما بياخدش أزرار في
 # تليجرام، فبعد ألبومات العرض بتتبعت رسالة صغيرة تحتها الزرارين؛
 # الصورة الواحدة والبوست النصي بياخدوا الزرارين عليهم مباشرة.
+# نسخة 2027-01-01.3: الزرارين جنب بعض في صف واحد (بطلب عصام)،
+# والصور بتتحاول 3 مرات (جلب المجلة وتنزيل كل صورة وإرسالها) قبل
+# البديل النصي، ولو نزل البديل النصي بيتبلغ عصام خاصاً بالسبب — عشان
+# بوست بيم 1/1 نزل نصي بلينك من أول فشل من غير ما يبان له سبب.
 # نسخة 2026-12-31.2: بوست الأسعار ما ينزلش ناقص أبداً — لازم القسمين
 # يكتملوا (دواجن ≥3 أصناف وسلع ≥8)، محاولة كل ربع ساعة من 9 صباحاً مع
 # حفظ القسم اللي اكتمل، ولو ما اكتملش لحد 20:00 ما ينشرش ويبلّغ عصام
@@ -23,7 +27,7 @@
 import os, json, time, urllib.request, urllib.parse, urllib.error, re, html
 from datetime import datetime, timezone, timedelta, date
 
-VERSION = "2027-01-01.2"
+VERSION = "2027-01-01.3"
 CAIRO = timezone(timedelta(hours=2))
 POST_GAP_MIN = 50
 MAX_PER_HOUR = 2
@@ -46,9 +50,10 @@ BIG_MARKETS = ["كارفور", "هايبر وان", "فتح الله", "رنين
 TOKEN = os.environ.get("BORSA_BOT_TOKEN", "")
 CHANNEL = "@BorsaMasrOffers"
 # زرارين تحت كل بوست في القناة (بطلب عصام 2027-01-01)
-CHANNEL_BUTTONS = {"inline_keyboard": [
-    [{"text": "🔥 عروض وخصومات", "url": "https://t.me/PromoCodeOnlain"}],
-    [{"text": "🪙 أسعار الذهب والدولار", "url": "https://t.me/GoldDollaregypt"}]]}
+CHANNEL_BUTTONS = {"inline_keyboard": [[
+    {"text": "🔥 عروض وخصومات", "url": "https://t.me/PromoCodeOnlain"},
+    {"text": "🪙 الذهب والدولار", "url": "https://t.me/GoldDollaregypt"}]]}
+IMAGE_ATTEMPTS = 3        # محاولات الصور قبل البديل النصي (آخر حل)
 
 
 def _buttons_markup():
@@ -248,16 +253,29 @@ def save_state(s):
 
 def catalog_images(c):
     """كل صور صفحات المجلة من صفحة العرض على wowdeals
-    (JSON اسمه catalog-sources جوّه الصفحة). لو معرفناش نجيبها،
-    نرجع بصورة الغلاف لوحدها بدل ما البوست يضيع."""
-    try:
-        page = fetch(c["link"], browser=True)
-        m = re.search(r'id="catalog-sources">(.*?)</script>', page, re.S)
-        urls = json.loads(m.group(1)) if m else []
-    except Exception as e:
-        print(f"catalog images fetch failed ({e}): {c.get('link','')}",
-              flush=True)
-        urls = []
+    (JSON اسمه catalog-sources جوّه الصفحة). الجلب بيتحاول 3 مرات،
+    ولو الـJSON مش موجود بنلقط لينكات صور الـCDN من الصفحة نفسها،
+    وآخر حل صورة الغلاف لوحدها بدل ما البوست يضيع."""
+    urls, page = [], ""
+    for attempt in range(IMAGE_ATTEMPTS):
+        try:
+            page = fetch(c["link"], browser=True)
+            m = re.search(r'id="catalog-sources">(.*?)</script>', page, re.S)
+            urls = json.loads(m.group(1)) if m else []
+            if urls:
+                break
+            urls = re.findall(
+                r'https://cdn\.wowdeals\.me/uploads/catalogues/[^"\' ]+'
+                r'\.(?:jpe?g|jfif|png|webp)', page, re.I)
+            if urls:
+                break
+            print(f"catalog images empty (attempt {attempt + 1}): "
+                  f"{c.get('link','')}", flush=True)
+        except Exception as e:
+            print(f"catalog images fetch failed attempt {attempt + 1} "
+                  f"({e}): {c.get('link','')}", flush=True)
+        if attempt + 1 < IMAGE_ATTEMPTS:
+            time.sleep(2)
     out, seen = [], set()
     for u in urls:
         u = html.unescape(str(u)).strip()
@@ -305,7 +323,7 @@ def _image_size(data, ext):
     return 0, 0
 
 
-def _download_image(url):
+def _download_image_once(url):
     """ينزّل صورة ويتحقق إنها صورة حقيقية في حدود تليجرام.
     يرجع (اسم ملف, بايتات, نوع) أو يرمي استثناء بالسبب."""
     req = urllib.request.Request(url, headers={
@@ -326,6 +344,22 @@ def _download_image(url):
     if w and h and (w + h > 10000 or max(w, h) > 20 * min(w, h)):
         raise ValueError(f"أبعاد الصورة بره حدود تليجرام ({w}x{h})")
     return f"page.{ext}", data, ctype
+
+
+def _download_image(url):
+    """تنزيل الصورة بيتحاول 3 مرات قبل ما تتخطى (فشل شبكة لحظي على
+    الموبايل كان بيوقع البوست كله للبديل النصي)."""
+    last = None
+    for attempt in range(IMAGE_ATTEMPTS):
+        try:
+            return _download_image_once(url)
+        except Exception as e:
+            last = e
+            print(f"image download attempt {attempt + 1} failed ({e}): {url}",
+                  flush=True)
+            if attempt + 1 < IMAGE_ATTEMPTS:
+                time.sleep(2)
+    raise last
 
 
 def _send_images(chat_id, c, urls, start, caption, preview=False,
@@ -384,16 +418,17 @@ def _send_images(chat_id, c, urls, start, caption, preview=False,
 
 
 def _send_card(chat_id, c, reply_markup=None, preview=False,
-               channel_buttons=False):
+               channel_buttons=False, on_text_fallback=None):
     """يبعت العرض بالصور نفسها: كل صفحات المجلة ألبومات والكابشن من
-    غير لينك. لو الصور فشلت كلها قبل ما أي صورة تنزل، يبعت البديل
-    النصي باللينك ويسجل السبب الحقيقي، بدل ما البوست يضيع. لو فشل
+    غير لينك. الصور بتتحاول IMAGE_ATTEMPTS مرات (جلب المجلة من أول
+    وجديد كل محاولة) قبل ما نلجأ للبديل النصي باللينك كآخر حل،
+    وساعتها السبب بيتسجل وon_text_fallback بيبلغ عصام خاصاً. لو فشل
     بعد ما جزء نزل، بيرمي الخطأ عشان المحاولة الجاية تكمل من
     c['sent_pages'] من غير تكرار.
     channel_buttons=True (النشر في القناة بس، مش المعاينة): زرارين
-    قناة العروض وقناة الذهب تحت البوست. النصي والصورة الواحدة
-    بياخدوهم عليهم مباشرة، والألبومات بتتبعها رسالة صغيرة بالزرارين
-    لأن sendMediaGroup ما بياخدش أزرار."""
+    قناة العروض وقناة الذهب جنب بعض تحت البوست. النصي والصورة
+    الواحدة بياخدوهم عليهم مباشرة، والألبومات بتتبعها رسالة صغيرة
+    بالزرارين لأن sendMediaGroup ما بياخدش أزرار."""
     buttons = _buttons_markup() if channel_buttons else None
     markup = reply_markup or buttons
     if c.get("text_only"):
@@ -401,32 +436,47 @@ def _send_card(chat_id, c, reply_markup=None, preview=False,
         if markup:
             params["reply_markup"] = markup
         return api("sendMessage", **params)
-    urls = catalog_images(c)
     start = 0 if preview else int(c.get("sent_pages") or 0)
-    if buttons and urls and start >= len(urls):
-        # الصور نزلت كلها في محاولة قبل كده ووقفنا عند رسالة الزرارين:
-        # نبعتها هي بس، من غير إعادة أي صورة
-        return api("sendMessage", chat_id=chat_id,
-                   text="👇 تابع قنواتنا التانية:", reply_markup=buttons)
-    caption = (f"تكملة عروض {c.get('market') or ''} 👇" if start
-               else post_text(c, CAPTION_LIMIT, pages=len(urls)))
-    remaining = len(urls) - start
-    try:
-        sent = _send_images(chat_id, c, urls, start, caption,
-                            preview=preview,
-                            reply_markup=buttons if remaining == 1 else None)
-        if sent == 0:
-            raise ValueError("ولا صورة اتبعتت")
-    except Exception as e:
-        if start or int(c.get("sent_pages") or 0) > start:
-            raise   # جزء نزل خلاص: نكمل بعدين، مش بوست نصي مكرر
-        print(f"images failed ({e}), falling back to text: "
-              f"{c.get('link','')}", flush=True)
+    attempts = 1 if preview else IMAGE_ATTEMPTS
+    urls, remaining, last_err = [], 0, None
+    for attempt in range(attempts):
+        urls = catalog_images(c)
+        if buttons and urls and start >= len(urls):
+            # الصور نزلت كلها في محاولة قبل كده ووقفنا عند رسالة
+            # الزرارين: نبعتها هي بس، من غير إعادة أي صورة
+            return api("sendMessage", chat_id=chat_id,
+                       text="👇 تابع قنواتنا التانية:", reply_markup=buttons)
+        caption = (f"تكملة عروض {c.get('market') or ''} 👇" if start
+                   else post_text(c, CAPTION_LIMIT, pages=len(urls)))
+        remaining = len(urls) - start
+        try:
+            sent = _send_images(chat_id, c, urls, start, caption,
+                                preview=preview,
+                                reply_markup=buttons if remaining == 1 else None)
+            if sent == 0:
+                raise ValueError("ولا صورة اتبعتت")
+            last_err = None
+            break
+        except Exception as e:
+            if start or int(c.get("sent_pages") or 0) > start:
+                raise   # جزء نزل خلاص: نكمل بعدين، مش بوست نصي مكرر
+            last_err = e
+            print(f"images attempt {attempt + 1}/{attempts} failed ({e}): "
+                  f"{c.get('link','')}", flush=True)
+            if attempt + 1 < attempts:
+                time.sleep(3)
+    if last_err is not None:
+        print(f"images failed after {attempts} attempts ({last_err}), "
+              f"falling back to text: {c.get('link','')}", flush=True)
         params = {"chat_id": chat_id,
-                  "text": post_text(c, TEXT_LIMIT, include_link=True)}
+                  "text": post_text(c, TEXT_LIMIT, include_link=True),
+                  "disable_web_page_preview": "true"}
         if markup:
             params["reply_markup"] = markup
-        return api("sendMessage", **params)
+        res = api("sendMessage", **params)
+        if on_text_fallback:
+            on_text_fallback(last_err)
+        return res
     if reply_markup:
         # الألبوم ما بياخدش أزرار، فالأزرار في رسالة لوحدها بعده
         note = (f"👆 معاينة أول {min(ALBUM_MAX, len(urls))} صورة من "
@@ -450,7 +500,15 @@ def send_draft(owner, c):
 
 
 def publish_card(state, c):
-    _send_card(CHANNEL, c, channel_buttons=True)
+    def _fallback_notify(err):
+        if state.get("owner"):
+            _notify_owner(
+                state,
+                f"⚠️ عروض {c.get('market') or ''} نزلت نصي بلينك من غير "
+                f"صور بعد {IMAGE_ATTEMPTS} محاولات.\nالسبب: {err}\n"
+                f"{c.get('link') or ''}")
+    _send_card(CHANNEL, c, channel_buttons=True,
+               on_text_fallback=_fallback_notify)
 
 
 def check_new(state):
