@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "catalog_version": "2027-01-02.2",
-  "updated_at": "2027-01-02T09:57:23+02:00",
+  "catalog_version": "2027-01-02.3",
+  "updated_at": "2027-01-02T13:53:17+02:00",
   "currency": "EGP",
   "active_stores": [
     "أمازون",
@@ -11,7 +11,10 @@
     "دريم 2000",
     "تو بي",
     "راية",
-    "هومزمارت"
+    "هومزمارت",
+    "كارفور",
+    "هايبروان",
+    "المرشدي"
   ],
   "soon_stores": [
     "العربي",
@@ -23,9 +26,12 @@
     "أوبو",
     "ريلمي",
     "هونر",
-    "كارفور",
     "سبينيس",
-    "هايبر وان"
+    "رنين",
+    "اللولو",
+    "بيم",
+    "كازيون",
+    "خير زمان"
   ],
   "products": [
     {
@@ -405,6 +411,226 @@
           "checked_at": "2027-01-02",
           "verified": true,
           "match": "same_brand_full_model"
+        }
+      ]
+    },
+    {
+      "id": "lg-qned75-75qned7fb6t",
+      "name": "تلفزيون إل جي QNED مقاس 75 بوصة",
+      "category": "شاشات",
+      "model": "75QNED7FB6T",
+      "verdict": "كارفور الأرخص 42,999 في مجلة عيد الميلاد لحد 12 يناير، وهايبروان والمرشدي 47,999 لنفس الموديل بالظبط، فحص 2 يناير.",
+      "was": null,
+      "offers": [
+        {
+          "store": "كارفور",
+          "price": 42999,
+          "url": "https://www.wowdeals.me/blog/wowdeals-eg-catalogue-280236-en",
+          "checked_at": "2027-01-02",
+          "verified": true,
+          "match": "same_brand_full_model",
+          "expires_at": "2027-01-12",
+          "source": "مجلة عروض الماركت"
+        },
+        {
+          "store": "هايبروان",
+          "price": 47999,
+          "url": "https://www.wowdeals.me/ar/eg/hyper-one/catalogs/new-year-tv-offers",
+          "checked_at": "2027-01-02",
+          "verified": true,
+          "match": "same_brand_full_model",
+          "expires_at": "2027-01-10",
+          "source": "مجلة عروض الماركت"
+        },
+        {
+          "store": "المرشدي",
+          "price": 47999,
+          "url": "https://locationeg.net/en/morshedy/magazines/725/",
+          "checked_at": "2027-01-02",
+          "verified": true,
+          "match": "same_brand_full_model",
+          "expires_at": "2027-01-07",
+          "source": "مجلة عروض الماركت"
+        }
+      ]
+    },
+    {
+      "id": "haier-qled75-h75s80gux",
+      "name": "تلفزيون هاير QLED مقاس 75 بوصة",
+      "category": "شاشات",
+      "model": "H75S80GUX",
+      "verdict": "هايبروان الأرخص 36,999 لحد 10 يناير، وكارفور 37,999 لحد 12 يناير، والمرشدي 39,999 لحد 7 يناير، لنفس الموديل بالظبط، فحص 2 يناير.",
+      "was": null,
+      "offers": [
+        {
+          "store": "هايبروان",
+          "price": 36999,
+          "url": "https://www.wowdeals.me/ar/eg/hyper-one/catalogs/new-year-tv-offers",
+          "checked_at": "2027-01-02",
+          "verified": true,
+          "match": "same_brand_full_model",
+          "expires_at": "2027-01-10",
+          "source": "مجلة عروض الماركت"
+        },
+        {
+          "store": "كارفور",
+          "price": 37999,
+          "url": "https://www.wowdeals.me/blog/wowdeals-eg-catalogue-280236-en",
+          "checked_at": "2027-01-02",
+          "verified": true,
+          "match": "same_brand_full_model",
+          "expires_at": "2027-01-12",
+          "source": "مجلة عروض الماركت"
+        },
+        {
+          "store": "المرشدي",
+          "price": 39999,
+          "url": "https://locationeg.net/en/morshedy/magazines/725/",
+          "checked_at": "2027-01-02",
+          "verified": true,
+          "match": "same_brand_full_model",
+          "expires_at": "2027-01-07",
+          "source": "مجلة عروض الماركت"
+        }
+      ]
+    },
+    {
+      "id": "toshiba-qled50-50v37sp",
+      "name": "تلفزيون توشيبا QLED مقاس 50 بوصة",
+      "category": "شاشات",
+      "model": "50V37SP",
+      "verdict": "هايبروان الأرخص 16,499 لحد 10 يناير، وكارفور والمرشدي 16,999، لنفس الموديل بالظبط، فحص 2 يناير.",
+      "was": null,
+      "offers": [
+        {
+          "store": "هايبروان",
+          "price": 16499,
+          "url": "https://www.wowdeals.me/ar/eg/hyper-one/catalogs/new-year-tv-offers",
+          "checked_at": "2027-01-02",
+          "verified": true,
+          "match": "same_brand_full_model",
+          "expires_at": "2027-01-10",
+          "source": "مجلة عروض الماركت"
+        },
+        {
+          "store": "كارفور",
+          "price": 16999,
+          "url": "https://www.wowdeals.me/blog/wowdeals-eg-catalogue-280236-en",
+          "checked_at": "2027-01-02",
+          "verified": true,
+          "match": "same_brand_full_model",
+          "expires_at": "2027-01-12",
+          "source": "مجلة عروض الماركت"
+        },
+        {
+          "store": "المرشدي",
+          "price": 16999,
+          "url": "https://locationeg.net/en/morshedy/magazines/725/",
+          "checked_at": "2027-01-02",
+          "verified": true,
+          "match": "same_brand_full_model",
+          "expires_at": "2027-01-07",
+          "source": "مجلة عروض الماركت"
+        }
+      ]
+    },
+    {
+      "id": "lg-qned55-55qned7fb6t",
+      "name": "تلفزيون إل جي QNED مقاس 55 بوصة",
+      "category": "شاشات",
+      "model": "55QNED7FB6T",
+      "verdict": "كارفور وهايبروان بنفس السعر 25,499 لنفس الموديل بالظبط، كارفور لحد 12 يناير وهايبروان لحد 10 يناير، فحص 2 يناير.",
+      "was": null,
+      "offers": [
+        {
+          "store": "كارفور",
+          "price": 25499,
+          "url": "https://www.wowdeals.me/blog/wowdeals-eg-catalogue-280236-en",
+          "checked_at": "2027-01-02",
+          "verified": true,
+          "match": "same_brand_full_model",
+          "expires_at": "2027-01-12",
+          "source": "مجلة عروض الماركت"
+        },
+        {
+          "store": "هايبروان",
+          "price": 25499,
+          "url": "https://www.wowdeals.me/ar/eg/hyper-one/catalogs/new-year-tv-offers",
+          "checked_at": "2027-01-02",
+          "verified": true,
+          "match": "same_brand_full_model",
+          "expires_at": "2027-01-10",
+          "source": "مجلة عروض الماركت"
+        }
+      ]
+    },
+    {
+      "id": "lg-nano65-65nu820b6",
+      "name": "تلفزيون إل جي نانو سيل مقاس 65 بوصة",
+      "category": "شاشات",
+      "model": "65NU820B6",
+      "verdict": "كارفور وهايبروان بنفس السعر 22,999 لنفس الموديل بالظبط، كارفور لحد 12 يناير وهايبروان لحد 10 يناير، فحص 2 يناير.",
+      "was": null,
+      "offers": [
+        {
+          "store": "كارفور",
+          "price": 22999,
+          "url": "https://www.wowdeals.me/blog/wowdeals-eg-catalogue-280236-en",
+          "checked_at": "2027-01-02",
+          "verified": true,
+          "match": "same_brand_full_model",
+          "expires_at": "2027-01-12",
+          "source": "مجلة عروض الماركت"
+        },
+        {
+          "store": "هايبروان",
+          "price": 22999,
+          "url": "https://www.wowdeals.me/ar/eg/hyper-one/catalogs/new-year-tv-offers",
+          "checked_at": "2027-01-02",
+          "verified": true,
+          "match": "same_brand_full_model",
+          "expires_at": "2027-01-10",
+          "source": "مجلة عروض الماركت"
+        }
+      ]
+    },
+    {
+      "id": "haier-qled55-h55q80gux",
+      "name": "تلفزيون هاير QLED مقاس 55 بوصة",
+      "category": "شاشات",
+      "model": "H55Q80GUX",
+      "verdict": "كارفور 17,499 بدل 33,999 في مجلة عيد الميلاد لحد 12 يناير، وهو العرض المؤكد الوحيد لنفس الموديل لحد فحص 2 يناير.",
+      "was": 33999,
+      "offers": [
+        {
+          "store": "كارفور",
+          "price": 17499,
+          "url": "https://www.wowdeals.me/blog/wowdeals-eg-catalogue-280236-en",
+          "checked_at": "2027-01-02",
+          "verified": true,
+          "match": "same_brand_full_model",
+          "expires_at": "2027-01-12",
+          "source": "مجلة عروض الماركت"
+        }
+      ]
+    },
+    {
+      "id": "tornado-washer-twv-fv710slob",
+      "name": "غسالة تورنيدو 7 كيلو انفرتر تحميل أمامي",
+      "category": "أجهزة منزلية",
+      "model": "TWV-FV710SLOB",
+      "verdict": "كارفور 13,999 في مجلة عيد الميلاد لحد 12 يناير، وهو العرض المؤكد الوحيد لنفس الموديل لحد فحص 2 يناير.",
+      "was": null,
+      "offers": [
+        {
+          "store": "كارفور",
+          "price": 13999,
+          "url": "https://www.wowdeals.me/blog/wowdeals-eg-catalogue-280236-en",
+          "checked_at": "2027-01-02",
+          "verified": true,
+          "match": "same_brand_full_model",
+          "expires_at": "2027-01-12",
+          "source": "مجلة عروض الماركت"
         }
       ]
     }

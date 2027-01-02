@@ -63,7 +63,7 @@ nav .wrap{display:grid;grid-template-columns:repeat(5,1fr);padding:0}.navbtn{bor
 
   <div id="view-categories" hidden><section><div class="section-head"><div><h2>الأقسام</h2><p>كل قسم شغال فيه منتجات حقيقية بأسعار مؤكدة.</p></div></div><div class="grid cat-grid" id="allCategories"></div></section></div>
   <div id="view-compare" hidden><section><div class="section-head"><div><h2 id="compareTitle">المقارنات</h2><p id="compareSub">نفس البراند والموديل الكامل، من غير خلط.</p></div><button class="refresh" id="allProducts" style="margin:0">كل المنتجات</button></div><div id="compareProducts"></div></section></div>
-  <div id="view-stores" hidden><section><div class="section-head"><div><h2>المتاجر</h2><p>8 متاجر شغالة الآن، والباقي قريباً بلا أسعار.</p></div></div><div class="grid store-grid" id="stores"></div></section></div>
+  <div id="view-stores" hidden><section><div class="section-head"><div><h2>المتاجر</h2><p>متاجر وماركتات شغالة الآن بأسعار مؤكدة، والباقي قريباً بلا أسعار.</p></div></div><div class="grid store-grid" id="stores"></div></section></div>
   <div id="view-list" hidden><section><div class="section-head"><div><h2>قائمتي</h2><p>المنتجات اللي حفظتها على جهازك.</p></div></div><div id="savedProducts"></div></section></div>
 </main>
 
@@ -89,7 +89,7 @@ let saved=new Set(JSON.parse(localStorage.getItem('priceCompareSaved')||'[]'));
 const $=id=>document.getElementById(id);
 const money=n=>Number(n).toLocaleString('ar-EG',{maximumFractionDigits:2});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const offers=p=>[...(p.offers||[])].filter(o=>o.verified&&o.match==='same_brand_full_model').sort((a,b)=>a.price-b.price);
+const today=new Date().toISOString().slice(0,10);const offers=p=>[...(p.offers||[])].filter(o=>o.verified&&o.match==='same_brand_full_model'&&(!o.expires_at||o.expires_at>=today)).sort((a,b)=>a.price-b.price);
 const saving=p=>{const o=offers(p);return o.length>1?o[o.length-1].price-o[0].price:0};
 
 function show(view){
@@ -122,7 +122,7 @@ function productCard(p){
     ${save?`<div class="save">وفّر ${money(save)} جنيه عن أغلى سعر مؤكد</div>`:'<div class="save">سعر مؤكد واحد — مفيش ادعاء توفير</div>'}`:''}
     <p class="verdict">${esc(p.verdict)}</p>
     <div class="offers">${o.map((x,i)=>`<a class="offer ${i===0?'best':''}" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">
-      <b>${i===0?'★ ':''}${esc(x.store)}<small>فحص ${esc(x.checked_at)}</small></b><span>${money(x.price)} جنيه</span></a>`).join('')}</div>
+      <b>${i===0?'★ ':''}${esc(x.store)}<small>فحص ${esc(x.checked_at)}${x.expires_at?' · العرض لحد '+esc(x.expires_at):''}</small></b><span>${money(x.price)} جنيه</span></a>`).join('')}</div>
   </article>`;
 }
 function productGrid(items,empty){
