@@ -63,7 +63,7 @@ CHANNEL_URL = "https://t.me/PromoCodeOnlain"
 # لا تفعّل هذا المفتاح إلا بأمر لاحق صريح بعد معاينة النتائج.
 CHANNEL_POSTING_ENABLED = os.environ.get("COMPARE_BOT_CHANNEL_POSTING", "off").strip().lower() == "on"
 SAFE_MODE = not CHANNEL_POSTING_ENABLED
-BOT_VERSION = "2026-12-26-v3"
+BOT_VERSION = "2027-01-02-v4"
 UPDATE_URL = os.environ.get("COMPARE_BOT_UPDATE_URL", "").strip()
 MY_TAG = "mixdeals-21"
 
@@ -373,18 +373,57 @@ def model_signature(text):
 
 
 def _capacity_numbers(text):
-    """أرقام رام/تخزين معلنة (8/256 جيجا) — اختلافها المعلن = نسخة مختلفة."""
-    s = norm((text or "").translate(AR_DIGITS))
+    """سعة معلنة بنوعها: storage:512 وram:12.
+
+    التمييز مهم: «12 جيجا رام» رام فقط وليست تخزيناً، و«512 جيجابايت»
+    تخزين. اختلاف النوع نفسه المعلن يعني نسخة مختلفة.
+    """
+    raw = (text or "").translate(AR_DIGITS).lower()
     out = set()
-    for m in re.finditer(r"(\d+)\s*(?:gb|جيجا)\b", s):
-        out.add(m.group(1))
-    # «8 رام» سعة، بس «Core 5 رام 8» الرقم اللي قبل رام ده المعالج مش السعة
-    for m in re.finditer(r"(\d+)\s*(?:رام|ram)\b", s):
-        before = s[:m.start()].split()
-        if not before or before[-1] not in ("core", "ultra", "ryzen", "معالج"):
-            out.add(m.group(1))
-    for m in re.finditer(r"(?:رام|ram|ذاكره|تخزين)\s*(\d+)", s):
-        out.add(m.group(1))
+
+    # صيغة الموبايلات «8/256» أو «256/8»: الصغير رام والكبير تخزين.
+    # تُحذف العبارة بعد قراءتها حتى لا تُقرأ «8 جيجا» تخزيناً ثانياً.
+    def _slash_pair(m):
+        a, b = int(m.group(1)), int(m.group(2))
+        if min(a, b) <= 24 and max(a, b) >= 32:
+            out.add(f"ram:{min(a, b)}")
+            out.add(f"storage:{max(a, b)}")
+            return " "
+        return m.group(0)
+
+    raw = re.sub(r"(\d+)\s*/\s*(\d+)", _slash_pair, raw)
+    s = norm(raw)
+
+    # الرام أولاً، ثم نحذف عباراته حتى لا تُقرأ أرقامه تخزيناً.
+    ram_patterns = [
+        # (?!\s*\d): في «256GB RAM 8GB» التخزين قبل RAM والرام بعده.
+        r"(?<![a-z0-9])(\d+)\s*(?:gb|جيجابايت|جيجا\s*بايت|جيجا)?\s*(?:رام|ram)\b(?!\s*\d)",
+        r"(?:رام|ram)\s*(\d+)(?:\s*(?:gb|جيجابايت|جيجا\s*بايت|جيجا))?\b",
+    ]
+    for pat in ram_patterns:
+        for m in re.finditer(pat, s):
+            # «Core 5 رام 8»: الرقم قبل رام هنا معالج، والرام هو 8 بعدها.
+            before = s[:m.start()].split()
+            if before and before[-1] in ("core", "ultra", "ryzen", "معالج"):
+                continue
+            out.add(f"ram:{int(m.group(1))}")
+        s = re.sub(pat, " ", s)
+
+    # تخزين معلن بلفظه، حتى لو بلا وحدة بعده.
+    for i, pat in enumerate((r"(?:ذاكره|تخزين|storage|rom)\s*(\d+)",
+                             r"(?<![a-z0-9])(\d+)\s*(?:ذاكره|تخزين|storage|rom)\b")):
+        for m in re.finditer(pat, s):
+            # «Core 5 تخزين 512»: الخمسة معالج لا تخزين.
+            before = s[:m.start()].split()
+            if i == 1 and before and before[-1] in ("core", "ultra", "ryzen", "معالج"):
+                continue
+            out.add(f"storage:{int(m.group(1))}")
+
+    # وحدة التخزين نفسها، ومنها «جيجابايت» الملزوقة.
+    for m in re.finditer(r"(?<![a-z0-9])(\d+)\s*(?:gb|جيجابايت|جيجا\s*بايت|جيجا)\b", s):
+        out.add(f"storage:{int(m.group(1))}")
+    for m in re.finditer(r"(?<![a-z0-9])(\d+(?:\.\d+)?)\s*(?:tb|تيرابايت|تيرا\s*بايت|تيرا)\b", s):
+        out.add(f"storage:{int(float(m.group(1)) * 1024)}")
     return out
 
 
@@ -1678,6 +1717,9 @@ def normalize_query_input(text):
 
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.message
+    # البحث في الخاص فقط، حتى لو أُضيف البوت لجروب بالغلط.
+    if not msg or msg.chat.type != "private":
+        return
     uid = update.effective_user.id
     query = normalize_query_input(msg.text or "")
     if not query:
