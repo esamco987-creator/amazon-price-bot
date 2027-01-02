@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "catalog_version": "2027-01-02.1",
-  "updated_at": "2027-01-02T01:51:24+02:00",
+  "catalog_version": "2027-01-02.2",
+  "updated_at": "2027-01-02T09:57:23+02:00",
   "currency": "EGP",
   "active_stores": [
     "أمازون",
@@ -93,30 +93,21 @@
       "name": "تلفزيون شارب 65 بوصة 4K سمارت ديب كروما بدون إطار",
       "category": "شاشات",
       "model": "4T-C65FJ16EX",
-      "verdict": "سعر مؤكد واحد بفحص 2 يناير من بي تك 29,999. مفيش مقارنة توفير لحد ما يظهر نفس الموديل متاح مؤكد في متجر تاني.",
+      "verdict": "عرض بي تك اتشال بفحص 2 يناير: صفحة المنتج بتقول إنه غير متاح (OutOfStock) — مفيش سعر مؤكد متاح حالياً لنفس الموديل.",
       "was": null,
-      "offers": [
-        {
-          "store": "بي تك",
-          "price": 29999,
-          "url": "https://btech.com/ar/p/sharp-frameless-tv-65-inch-4k-uhd-smart-led-4t-c65fj16ex",
-          "checked_at": "2027-01-02",
-          "verified": true,
-          "match": "same_brand_full_model"
-        }
-      ]
+      "offers": []
     },
     {
       "id": "iphone16-128-black",
       "name": "آيفون 16 سعة 128 جيجا — أسود",
       "category": "موبايلات",
       "model": "iPhone 16 128GB Black",
-      "verdict": "نون الأرخص 54,999 بفحص 2 يناير لنفس السعة واللون وباقي عنده وحدتين وقت الفحص، وبي تك 63,500.",
+      "verdict": "نون الأرخص 61,176.95 بفحص 2 يناير لنفس السعة واللون وباقي عنده 3 وحدات وقت الفحص، وبي تك 63,500.",
       "was": null,
       "offers": [
         {
           "store": "نون",
-          "price": 54999.0,
+          "price": 61176.95,
           "url": "https://www.noon.com/egypt-ar/iphone-16-128gb-black-5g-middle-east-version/N70105548V/p/",
           "checked_at": "2027-01-02",
           "verified": true,
