@@ -63,7 +63,7 @@ CHANNEL_URL = "https://t.me/PromoCodeOnlain"
 # لا تفعّل هذا المفتاح إلا بأمر لاحق صريح بعد معاينة النتائج.
 CHANNEL_POSTING_ENABLED = os.environ.get("COMPARE_BOT_CHANNEL_POSTING", "off").strip().lower() == "on"
 SAFE_MODE = not CHANNEL_POSTING_ENABLED
-BOT_VERSION = "2027-01-02-v4"
+BOT_VERSION = "2027-01-02-v5"
 UPDATE_URL = os.environ.get("COMPARE_BOT_UPDATE_URL", "").strip()
 MY_TAG = "mixdeals-21"
 
@@ -396,18 +396,20 @@ def _capacity_numbers(text):
 
     # الرام أولاً، ثم نحذف عباراته حتى لا تُقرأ أرقامه تخزيناً.
     ram_patterns = [
-        # (?!\s*\d): في «256GB RAM 8GB» التخزين قبل RAM والرام بعده.
-        r"(?<![a-z0-9])(\d+)\s*(?:gb|جيجابايت|جيجا\s*بايت|جيجا)?\s*(?:رام|ram)\b(?!\s*\d)",
+        # الحارس يمنع «256GB RAM 8GB» راماً، ويسمح بـ«8GB RAM 4G».
+        r"(?<![a-z0-9])(\d+)\s*(?:gb|جيجابايت|جيجا\s*بايت|جيجا)?\s*(?:رام|ram)\b(?!\s*\d+\s*(?:gb|جيجابايت|جيجا))",
         r"(?:رام|ram)\s*(\d+)(?:\s*(?:gb|جيجابايت|جيجا\s*بايت|جيجا))?\b",
     ]
     for pat in ram_patterns:
-        for m in re.finditer(pat, s):
-            # «Core 5 رام 8»: الرقم قبل رام هنا معالج، والرام هو 8 بعدها.
-            before = s[:m.start()].split()
+        def _ram_sub(m, _s=s):
+            # «Core 5 رام 8»: الرقم قبل رام هنا معالج، والرام هو 8 بعدها،
+            # فلا تُحذف العبارة حتى يلتقطها النمط التالي.
+            before = _s[:m.start()].split()
             if before and before[-1] in ("core", "ultra", "ryzen", "معالج"):
-                continue
+                return m.group(0)
             out.add(f"ram:{int(m.group(1))}")
-        s = re.sub(pat, " ", s)
+            return " "
+        s = re.sub(pat, _ram_sub, s)
 
     # تخزين معلن بلفظه، حتى لو بلا وحدة بعده.
     for i, pat in enumerate((r"(?:ذاكره|تخزين|storage|rom)\s*(\d+)",
@@ -425,6 +427,77 @@ def _capacity_numbers(text):
     for m in re.finditer(r"(?<![a-z0-9])(\d+(?:\.\d+)?)\s*(?:tb|تيرابايت|تيرا\s*بايت|تيرا)\b", s):
         out.add(f"storage:{int(float(m.group(1)) * 1024)}")
     return out
+
+
+def _caps_by_type(caps):
+    out = {}
+    for c in caps:
+        kind, _, val = c.partition(":")
+        out.setdefault(kind, set()).add(val)
+    return out
+
+
+def _caps_conflict(caps_a, caps_b):
+    """تعارض صريح: نفس النوع (تخزين/رام) بقيم مختلفة."""
+    a, b = _caps_by_type(caps_a), _caps_by_type(caps_b)
+    return any(kind in b and not (a[kind] & b[kind]) for kind in a)
+
+
+def _item_caps(item):
+    """سعة العنوان والرابط معاً؛ تعارضهما يعني بيانات متناقضة."""
+    title_caps = _capacity_numbers(item.get("title", ""))
+    url_caps = _capacity_numbers((item.get("url") or "").replace("-", " ").replace("_", " "))
+    return title_caps, url_caps, title_caps | url_caps
+
+
+def _network_words(text):
+    s = norm((text or "").translate(AR_DIGITS))
+    out = set()
+    if re.search(r"\b5g\b|الجيل الخامس|جيل خامس", s):
+        out.add("5g")
+    if re.search(r"\b4g\b|\blte\b|الجيل الرابع|جيل رابع", s):
+        out.add("4g")
+    return out
+
+
+def _query_variants(q):
+    """صيغ بحث بديلة: «256/8» تكسر بحث راية، والعربي وحده يفشل في نون."""
+    no_slash = re.sub(r"(\d+)\s*/\s*(\d+)", r"\1GB \2GB RAM", q)
+    # الصيغة بلا شرطة أولاً: «256/8» تعلّق بحث راية وتفشل في نون.
+    out = [no_slash, q] if no_slash != q else [q]
+    codes, _ = model_signature(q)
+    brands = brand_words(q)
+    caps = _caps_by_type(_capacity_numbers(q))
+    if codes:
+        base = " ".join(sorted(brands) + sorted(codes))
+        if caps.get("storage"):
+            base += " " + sorted(caps["storage"])[0] + "GB"
+        if caps.get("ram"):
+            base += " " + sorted(caps["ram"])[0] + "GB RAM"
+        out.append(base)
+        out.append(" ".join(sorted(brands) + sorted(codes)))
+    seen, uniq = set(), []
+    for v in out:
+        v = re.sub(r"\s+", " ", v).strip()
+        if v and v.lower() not in seen:
+            seen.add(v.lower()); uniq.append(v)
+    return uniq[:3]
+
+
+def _has_exact_match(q, items):
+    q_codes, _ = model_signature(q)
+    q_caps = _capacity_numbers(q)
+    for it in items:
+        tc, uc, caps = _item_caps(it)
+        if _caps_conflict(tc, uc) or _caps_conflict(q_caps, caps):
+            continue
+        codes, _ = model_signature(it["title"])
+        if q_codes and not _codes_compatible(q_codes, codes):
+            continue
+        if q_caps and not q_caps <= caps:
+            continue
+        return True
+    return False
 
 
 def _screen_size(text):
@@ -459,8 +532,15 @@ def same_product(title_a, title_b, url_a="", url_b=""):
     ca, cb = color_words(title_a), color_words(title_b)
     if ca and cb and not (ca & cb):
         return False
-    cap_a, cap_b = _capacity_numbers(title_a), _capacity_numbers(title_b)
-    if cap_a and cap_b and not (cap_a <= cap_b or cap_b <= cap_a):
+    net_a = _network_words(title_a + " " + extra_a)
+    net_b = _network_words(title_b + " " + extra_b)
+    if net_a and net_b and not (net_a & net_b):
+        return False
+    tc_a, uc_a, cap_a = _item_caps({"title": title_a, "url": url_a})
+    tc_b, uc_b, cap_b = _item_caps({"title": title_b, "url": url_b})
+    if _caps_conflict(tc_a, uc_a) or _caps_conflict(tc_b, uc_b):
+        return False
+    if _caps_conflict(cap_a, cap_b):
         return False
     sa, sb = _screen_size(title_a), _screen_size(title_b)
     if sa and sb and abs(sa - sb) > 0.25:
@@ -478,6 +558,13 @@ def same_product(title_a, title_b, url_a="", url_b=""):
             return False
         return True
     if _combos_conflict(combos_a, combos_b):
+        return False
+    # كود موديل مشترك (a17) مع براند وسعة وشبكة متوافقة يكفي، حتى لو
+    # صياغة التركيبات اختلفت (galaxya17 مقابل a17256).
+    if codes_a & codes_b and cap_a == cap_b:
+        return True
+    # بلا موديل كامل: سعة ناقصة في طرف (تخزين بلا رام) لا تؤكد نفس النسخة.
+    if (cap_a or cap_b) and cap_a != cap_b:
         return False
     return bool(combos_a & combos_b)
 
@@ -606,45 +693,76 @@ def _walk(o, found):
 
 def search_noon(q):
     from curl_cffi import requests as cr
-    r = cr.get("https://www.noon.com/_vs/nc/mp-customer-catalog-api/api/v3/search",
-               params={"q": q},
-               headers={"Accept": "application/json", "x-locale": "en-eg", "x-mp-country": "eg"},
-               impersonate="chrome", timeout=30)
-    if r.status_code != 200:
-        raise RuntimeError(f"noon status {r.status_code}")
-    hits = r.json().get("hits") or []
-    out = []
-    for h in hits:
-        try:
-            price = num(h.get("sale_price")) or num(h.get("price"))
-            old = num(h.get("price")) if h.get("sale_price") else None
-            sku = h.get("sku")
-            if not (price and sku and h.get("name")):
-                continue
-            slug = h.get("url") or ""
-            link = f"https://www.noon.com/egypt-ar/{slug}/{sku}/p/" if slug else f"https://www.noon.com/egypt-ar/{sku}/p/"
-            img = h.get("image_url") or (f"https://f.nooncdn.com/p/{h['image_key']}.jpg" if h.get("image_key") else None)
-            rt = h.get("product_rating")
-            rating = num(rt.get("value")) if isinstance(rt, dict) else num(rt)
-            out.append({"title": h["name"], "price": price, "old": old if old and old > price else None,
-                        "image": img, "rating": rating, "url": link})
-        except Exception as e:
-            log.warning("noon parse item: %s", type(e).__name__)
+    out, seen = [], set()
+    last_err = None
+    for variant in _query_variants(q):
+        for _attempt in range(2):
+            try:
+                r = cr.get("https://www.noon.com/_vs/nc/mp-customer-catalog-api/api/v3/search",
+                           params={"q": variant},
+                           headers={"Accept": "application/json", "x-locale": "en-eg", "x-mp-country": "eg"},
+                           impersonate="chrome", timeout=12)
+                if r.status_code != 200:
+                    raise RuntimeError(f"noon status {r.status_code}")
+                hits = r.json().get("hits") or []
+                break
+            except Exception as e:
+                last_err = e
+                hits = None
+        if hits is None:
+            continue
+        for h in hits:
+            try:
+                price = num(h.get("sale_price")) or num(h.get("price"))
+                old = num(h.get("price")) if h.get("sale_price") else None
+                sku = h.get("sku")
+                if not (price and sku and h.get("name")) or sku in seen:
+                    continue
+                seen.add(sku)
+                slug = h.get("url") or ""
+                link = f"https://www.noon.com/egypt-ar/{slug}/{sku}/p/" if slug else f"https://www.noon.com/egypt-ar/{sku}/p/"
+                img = h.get("image_url") or (f"https://f.nooncdn.com/p/{h['image_key']}.jpg" if h.get("image_key") else None)
+                rt = h.get("product_rating")
+                rating = num(rt.get("value")) if isinstance(rt, dict) else num(rt)
+                out.append({"title": h["name"], "price": price, "old": old if old and old > price else None,
+                            "image": img, "rating": rating, "url": link})
+            except Exception as e:
+                log.warning("noon parse item: %s", type(e).__name__)
+        if _has_exact_match(q, out):
+            break
+    if not out and last_err is not None:
+        raise last_err
     return out
 
 
 def search_btech(q):
     from curl_cffi import requests as cr
-    r = cr.get("https://btech.com/ar/s?q=" + quote(q), impersonate="chrome", timeout=30)
-    u = r.text.replace('\\"', '"')
-    out = []
-    for m in re.finditer(r'"sku":"[^"]+","name":"([^"]+)","brand":"[^"]*","thumbnail_url":"([^"]*)","price":\{"final_price":([\d.]+)[^}]*?"base_price":([\d.]+)', u):
-        slug = re.search(r'"slug":"([^"]+)"', u[m.end():m.end()+1500])
-        price, old = float(m.group(3)), float(m.group(4))
-        out.append({"title": m.group(1), "price": price, "old": old if old > price else None,
-                    "image": "https://media.btech.com/catalogs/" + m.group(2) if m.group(2) else None,
-                    "rating": None,
-                    "url": "https://btech.com/ar/p/" + slug.group(1) if slug else "https://btech.com/ar/s?q=" + quote(q)})
+    out, seen = [], set()
+    last_err = None
+    for variant in _query_variants(q):
+        try:
+            r = cr.get("https://btech.com/ar/s?q=" + quote(variant), impersonate="chrome", timeout=30)
+        except Exception as e:
+            last_err = e
+            continue
+        u = r.text.replace('\\"', '"')
+        for m in re.finditer(r'"sku":"[^"]+","name":"([^"]+)","brand":"[^"]*","thumbnail_url":"([^"]*)","price":\{"final_price":([\d.]+)[^}]*?"base_price":([\d.]+)', u):
+            # slug الصحيح بعد مصفوفة variants ويلحقه price_drop_amount؛
+            # أول slug بعد السعر يخص نسخة أخرى (درس A17: عنوان 256/8 ورابط 128/6).
+            slug_m = re.search(r'"slug":"([^"]+)","price_drop_amount"', u[m.end():m.end()+9000])
+            slug = slug_m.group(1) if slug_m else None
+            url = "https://btech.com/ar/p/" + slug if slug else "https://btech.com/ar/s?q=" + quote(variant)
+            if url in seen:
+                continue
+            seen.add(url)
+            price, old = float(m.group(3)), float(m.group(4))
+            out.append({"title": m.group(1), "price": price, "old": old if old > price else None,
+                        "image": "https://media.btech.com/catalogs/" + m.group(2) if m.group(2) else None,
+                        "rating": None, "url": url})
+        if _has_exact_match(q, out):
+            break
+    if not out and last_err is not None:
+        raise last_err
     return out
 
 
@@ -695,37 +813,52 @@ def search_2b(q):
 
 def search_raya(q):
     from curl_cffi import requests as cr
-    r = cr.get("https://www.rayashop.com/ar/search/" + quote(q, safe=""),
-               impersonate="chrome", timeout=30)
-    if r.status_code != 200:
-        raise RuntimeError(f"raya status {r.status_code}")
     out, seen = [], set()
-    for m in re.finditer(
-            r'<a href="(/ar/[^"]+)"[^>]*>\s*(?:<!--\[-->)?'
-            r'<p class="ProductCardPlpGrid__Name[^"]*"[^>]*>(.*?)</p>',
-            r.text, re.S):
-        try:
-            href, title = html.unescape(m.group(1)), clean(m.group(2))
-            if href in seen:
-                continue
-            seg = r.text[m.end():m.end() + 2500]
-            pm = re.search(r'ProductCardPlpGrid__Price.*?text-lg font-bold[^>]*>\s*([\d,]+(?:\.\d+)?)',
-                           seg, re.S)
-            price = num(pm.group(1)) if pm else None
-            if not (title and price):
-                continue
-            seen.add(href)
-            om = re.search(r'line-through[^>]*>\s*([\d,]+(?:\.\d+)?)', seg)
-            old = num(om.group(1)) if om else None
-            imgs = re.findall(
-                r'<img src="(https://prod-fastly\.rayashop\.com/[^"]+)"'
-                r'[^>]*class="ProductCardPlpGrid__Thumb', r.text[:m.start()])
-            out.append({"title": title, "price": price,
-                        "old": old if old and old > price else None,
-                        "image": imgs[-1] if imgs else None, "rating": None,
-                        "url": "https://www.rayashop.com" + href.split("?")[0]})
-        except Exception as e:
-            log.warning("raya parse item: %s", type(e).__name__)
+    last_err = None
+    for variant in _query_variants(q):
+        text = None
+        for _attempt in range(2):
+            try:
+                r = cr.get("https://www.rayashop.com/ar/search/" + quote(variant, safe=""),
+                           impersonate="chrome", timeout=15)
+                if r.status_code != 200:
+                    raise RuntimeError(f"raya status {r.status_code}")
+                text = r.text
+                break
+            except Exception as e:
+                last_err = e
+        if text is None:
+            continue
+        for m in re.finditer(
+                r'<a href="(/ar/[^"]+)"[^>]*>\s*(?:<!--\[-->)?'
+                r'<p class="ProductCardPlpGrid__Name[^"]*"[^>]*>(.*?)</p>',
+                text, re.S):
+            try:
+                href, title = html.unescape(m.group(1)), clean(m.group(2))
+                if href in seen:
+                    continue
+                seg = text[m.end():m.end() + 2500]
+                pm = re.search(r'ProductCardPlpGrid__Price.*?text-lg font-bold[^>]*>\s*([\d,]+(?:\.\d+)?)',
+                               seg, re.S)
+                price = num(pm.group(1)) if pm else None
+                if not (title and price):
+                    continue
+                seen.add(href)
+                om = re.search(r'line-through[^>]*>\s*([\d,]+(?:\.\d+)?)', seg)
+                old = num(om.group(1)) if om else None
+                imgs = re.findall(
+                    r'<img src="(https://prod-fastly\.rayashop\.com/[^"]+)"'
+                    r'[^>]*class="ProductCardPlpGrid__Thumb', text[:m.start()])
+                out.append({"title": title, "price": price,
+                            "old": old if old and old > price else None,
+                            "image": imgs[-1] if imgs else None, "rating": None,
+                            "url": "https://www.rayashop.com" + href.split("?")[0]})
+            except Exception as e:
+                log.warning("raya parse item: %s", type(e).__name__)
+        if _has_exact_match(q, out):
+            break
+    if not out and last_err is not None:
+        raise last_err
     return out
 
 
@@ -885,8 +1018,15 @@ def pick(query, items):
         colors = color_words(title)
         if q_colors and colors and not (q_colors & colors):
             sc *= 0.1
-        caps = _capacity_numbers(title)
-        if q_caps and caps and not (q_caps <= caps or caps <= q_caps):
+        tc, uc, caps = _item_caps(it)
+        if _caps_conflict(tc, uc):
+            sc *= 0.01
+        if q_caps and _caps_conflict(q_caps, caps):
+            sc *= 0.1
+        elif q_caps and not q_caps <= caps:
+            sc *= 0.5
+        q_net, net = _network_words(query), _network_words(title + " " + (it.get("url") or ""))
+        if q_net and net and not (q_net & net):
             sc *= 0.1
         screen = _screen_size(title)
         if q_screen and screen and abs(q_screen - screen) > 0.25:
@@ -895,7 +1035,9 @@ def pick(query, items):
             sc *= 0.1
         return sc
 
-    usable = [it for it in items if it.get("price") and it["price"] > 0 and not is_accessory_title(query, it["title"])]
+    usable = [it for it in items if it.get("price") and it["price"] > 0
+              and not is_accessory_title(query, it["title"])
+              and not _caps_conflict(_item_caps(it)[0], _item_caps(it)[1])]
     scored = [(adj(it), it) for it in usable]
     if not scored:
         return None, False, []
@@ -926,8 +1068,9 @@ def pick(query, items):
     variant_ok = not q_vars or q_vars == variant_words(top["title"])
     colors = color_words(top["title"])
     color_ok = not q_colors or not colors or bool(q_colors & colors)
-    caps = _capacity_numbers(top["title"])
-    cap_ok = not q_caps or not caps or q_caps <= caps or caps <= q_caps
+    caps = _item_caps(top)[2]
+    # مؤكدة تعني السعة والرام المطلوبين ظاهرين ومتطابقين، لا ناقصين.
+    cap_ok = not q_caps or q_caps <= caps
     brand_ok = not q_brands or bool(q_brands & brand_words(top["title"]))
     sure = top_score >= 0.6 and model_ok and variant_ok and color_ok and cap_ok and brand_ok
     return top, sure, ordered
@@ -1075,18 +1218,56 @@ def render(query, results):
     return "\n".join(lines)
 
 
+def _nearby_ok(query, item):
+    """نتيجة قريبة لا تضلل: نسخة سعة/رام مختلفة صراحة أو مجهولة
+    السعة تُستبعد، وناقصة الرام فقط تظهر بتحذير."""
+    tc, uc, caps = _item_caps(item)
+    if _caps_conflict(tc, uc):
+        return False
+    q_caps = _capacity_numbers(query)
+    if _caps_conflict(q_caps, caps):
+        return False
+    q_types = _caps_by_type(q_caps)
+    types = _caps_by_type(caps)
+    if "storage" in q_types and "storage" not in types:
+        return False
+    q_net = _network_words(query)
+    net = _network_words(item["title"] + " " + (item.get("url") or ""))
+    if q_net and net and not (q_net & net):
+        return False
+    return True
+
+
+def _nearby_warning(query, item):
+    q_types = _caps_by_type(_capacity_numbers(query))
+    types = _caps_by_type(_item_caps(item)[2])
+    missing = []
+    if "storage" in q_types and "storage" not in types:
+        missing.append("السعة")
+    if "ram" in q_types and "ram" not in types:
+        missing.append("الرام")
+    if missing:
+        return "⚠️ <b>" + " و".join(missing) + " مش ظاهر في العنوان — ممكن تكون نسخة مختلفة، اتأكد من صفحة المنتج قبل الشراء</b>"
+    return None
+
+
 def render_multi(query, results):
     e = html.escape
     checked = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     lines = [f"🔎 <b>نتيجة البحث:</b> {e(short(query, 60))}", f"🕒 آخر فحص: {checked}", ""]
     confirmed = confirmed_group(query, results)
     confirmed_ids = {id(r) for r in confirmed}
-    nearby = [r for r in results if r["top"] and id(r) not in confirmed_ids]
+    nearby = [r for r in results if r["top"] and id(r) not in confirmed_ids
+              and _nearby_ok(query, r["top"])]
     missing = [r for r in results if not r["top"]]
 
-    def block(r):
+    def block(r, warn=False):
         st, top = r["store"], r["top"]
         out = [f"{st['emoji']} <b>{st['name']}</b>", e(short(top["title"], 70))]
+        if warn:
+            w = _nearby_warning(query, top)
+            if w:
+                out.append(w)
         price = f"💰 <b>{fmt(top['price'])}</b>"
         if top.get("old") and top["old"] > top["price"]:
             pct = round((top["old"] - top["price"]) / top["old"] * 100)
@@ -1122,7 +1303,7 @@ def render_multi(query, results):
         lines.append("📋 <b>نتائج قريبة — مش نفس الموديل، بلا حساب توفير:</b>")
         lines.append("")
         for r in nearby:
-            lines += block(r)
+            lines += block(r, warn=True)
     for r in missing:
         st = r["store"]
         why = "مقدرتش أوصل للموقع دلوقتي" if r["error"] else "مفيش نتيجة مطابقة"
